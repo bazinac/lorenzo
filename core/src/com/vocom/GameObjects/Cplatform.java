@@ -34,7 +34,7 @@ public class Cplatform extends Scrollable {
         
         //override na y
         if (!isInitial){
-          position.y = r.nextInt(worldHeight - PLATFORM_MIN_POS) + PLATFORM_MIN_POS -PLATFORM_HEIGHT;          
+          position.y = r.nextInt(Math.max(1, worldHeight - PLATFORM_MIN_POS)) + PLATFORM_MIN_POS - PLATFORM_HEIGHT;
           }
         else {
           initY = y;	
@@ -54,7 +54,7 @@ public class Cplatform extends Scrollable {
     public void reset(float newX) {		
 		super.reset(newX);		
    	
-        position.y = r.nextInt(worldHeight - PLATFORM_MIN_POS) + PLATFORM_MIN_POS - PLATFORM_HEIGHT;
+        position.y = r.nextInt(Math.max(1, worldHeight - PLATFORM_MIN_POS)) + PLATFORM_MIN_POS - PLATFORM_HEIGHT;
 
         isMet = false;
     }

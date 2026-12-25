@@ -61,7 +61,7 @@ public class Food extends Scrollable{
         
         //pozice, override na nulove y
         if (y == 0){
-        	position.y = r.nextInt(worldHeight-FOOD_MIN_POS)-BODY_HEIGHT+FOOD_MIN_POS; 
+        	position.y = r.nextInt(Math.max(1, worldHeight - FOOD_MIN_POS)) - BODY_HEIGHT + FOOD_MIN_POS;
         }      
 
 	    //vlastnosti        
@@ -104,7 +104,7 @@ public class Food extends Scrollable{
 		
 		this.setRandomKind(null, true);
 		
-		position.y = r.nextInt(worldHeight-FOOD_MIN_POS)-BODY_HEIGHT+FOOD_MIN_POS; 
+		position.y = r.nextInt(Math.max(1, worldHeight - FOOD_MIN_POS)) - BODY_HEIGHT + FOOD_MIN_POS;
         
     }
 	

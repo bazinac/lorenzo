@@ -1,10 +1,5 @@
 package com.vocom.GameObjects;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-
 import com.badlogic.gdx.math.Circle;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
@@ -55,19 +50,17 @@ public class Lorenzo {
     private Rectangle landingPad;
     
     private SoundController sound;
-    
-    ScheduledExecutorService scheduler;
-    ScheduledFuture<?> future;
-    
-    
+
+    private static final float MSG_DURATION = 0.75f;
+    private float msgTimer = 0f;
+
+
     public Lorenzo(float x, float y, int width, int height, SoundController sound) {
         this.width = width;
         this.height = height;
         this.lastY = y;
-        
+
         this.sound = sound;
-        
-        scheduler = Executors.newScheduledThreadPool(1);
         
         position = new Vector2(x, y);
         defPosition = new Vector2(x, y);
@@ -116,6 +109,15 @@ public class Lorenzo {
         // Bounding circle (approx.)
         boundingCircle.set(position.x + width/2, position.y + height/2, ((height+width)/4.75f));
         landingPad.set(position.x+40, (position.y+height/2f), width-30 , height/2.36f);
+
+        if (msgTimer > 0f) {
+            msgTimer -= delta;
+            if (msgTimer <= 0f) {
+                msg = "";
+                msgType = null;
+                msgTimer = 0f;
+            }
+        }
     }
 
     public void updateReady(float runTime) {
@@ -192,6 +194,7 @@ public class Lorenzo {
 		else if ((lardLevel + by) <= 0)
 		{
 			lardLevel = 0;
+			setLardDepleted(true);
 		}
 		else lardLevel = lardLevel + by;
 				
@@ -220,13 +223,12 @@ public class Lorenzo {
     }
     
     public void pause() {
-    	originalVelocity = velocity;
-    	velocity.x = 0;
-        velocity.y = 0;
+    	originalVelocity.set(velocity);
+    	velocity.set(0, 0);
     }
     
     public void resume() {
-    	velocity = originalVelocity;
+    	velocity.set(originalVelocity);
     }
 
     public void bounceDown() {
@@ -238,11 +240,13 @@ public class Lorenzo {
 
     public void onRestart() {
         rotation = 0;        
-        position = defPosition;
-        velocity.x = 0;
-        velocity.y = 0;
-        originalVelocity  = new Vector2(0, 0);
-        acceleration = new Vector2(0, 250); 
+        position.set(defPosition);
+        velocity.set(0, 0);
+        originalVelocity.set(0, 0);
+        acceleration.set(0, 250); 
+        msg = "";
+        msgType = null;
+        msgTimer = 0f; 
         
         isAlive = true;
         isFrozen = true;
@@ -347,24 +351,9 @@ public class Lorenzo {
 
 	public void setMsg(String msg, MessageType msgType) {
 		this.msg = msg;
-		this.msgType = msgType;				
-	   
-	    Runnable clearMsgTask = new clearMsgTask();
-	    
-	    if (future != null) {
-	    	if (!future.isDone()) future.cancel(false);	    
-	    }
-	    
-	    future = scheduler.schedule(clearMsgTask, 750, TimeUnit.MILLISECONDS);		    
+		this.msgType = msgType;
+		this.msgTimer = MSG_DURATION;
 	}
-	
-	private class clearMsgTask implements Runnable {
-		    @Override 
-		    public void run() {
-		      msg = "";
-        	  msgType = null;
-		    }
-	  }
 	
     public int getJumpGain() {
 		return jumpGain;

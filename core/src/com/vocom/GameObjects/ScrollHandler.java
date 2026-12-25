@@ -1,10 +1,5 @@
 package com.vocom.GameObjects;
 
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.TimeUnit;
-
 import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Food.PlaceType;
 import com.vocom.GameWorld.GameWorld;
@@ -27,15 +22,13 @@ public class ScrollHandler {
     private int gameWidth;
     private int gameHeight;    
     
-    ScheduledExecutorService schedulerScrl;
-    ScheduledFuture<?> futureScrl;
+    private static final float SPECIAL_COOLDOWN = 14f;
+    private float specialCooldownTimer = 0f;
 
     public ScrollHandler(GameWorld gameWorld) {
         this.gameWorld = gameWorld;
         this.gameHeight = gameWorld.gameHeight;
         this.gameWidth = gameWorld.gameWidth;
-        
-        schedulerScrl = Executors.newScheduledThreadPool(1);
 
         platform1 = new Cplatform(0, (gameHeight/2), scrollSpeed, gameHeight, true);
         platform2 = new Cplatform(475, 0 , scrollSpeed, gameHeight, false);
@@ -111,25 +104,20 @@ public class ScrollHandler {
             if (food6.getEffectType() == EffectType.SPECIAL) specialSummoned = true;
         }        
 
+        if (specialCooldownTimer > 0f) {
+            specialCooldownTimer -= delta;
+            if (specialCooldownTimer <= 0f) {
+                specialCooldownTimer = 0f;
+                setSpecialStatus(true);
+            }
+        }
+
         if (specialSummoned) {
-        	setSpecialStatus(false);
-        	
-    	    Runnable specialsTask = new clearSpecialsTask();   
-    	    if (futureScrl != null) {
-    	    	if (!futureScrl.isDone()) futureScrl.cancel(false);	    
-    	    }
-    	    futureScrl = schedulerScrl.schedule(specialsTask, 14000, TimeUnit.MILLISECONDS);		
+            setSpecialStatus(false);
+            specialCooldownTimer = SPECIAL_COOLDOWN;
         }
 
     }
-    
-	private class clearSpecialsTask implements Runnable {
-	    @Override 
-	    public void run() {
-	    	setSpecialStatus(true);
-
-	    }
-  }
 
     public void stop() {
         platform1.stop();
@@ -233,6 +221,8 @@ public class ScrollHandler {
     
     public void onRestart() {
     	scrollSpeed = BASE_SCROLL_SPEED;
+    	specialCooldownTimer = 0f;
+    	setSpecialStatus(true);
     	
         platform1.onRestart(0,scrollSpeed);
         platform2.onRestart(platform1.getTailX() + PLATFORM_GAP, scrollSpeed);
