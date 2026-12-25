@@ -16,7 +16,7 @@ import com.badlogic.gdx.graphics.glutils.ShapeRenderer.ShapeType;
 import com.badlogic.gdx.math.Interpolation;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.scenes.scene2d.utils.ScissorStack;
-import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.GameObjects.Cplatform;
 import com.vocom.GameObjects.Food;
@@ -45,7 +45,23 @@ public class GameRenderer {
     private final ShapeRenderer shapeRenderer;
     private final SpriteBatch batcher;
 
-    private final int gameWidth;
+    /** Design size of the world; the viewport extends horizontally on wider screens. */
+    private static final float BASE_W = 960f;
+    private static final float MAX_W = 2000f;
+    /** Text boost: fonts are baked small (21px line) for a 720-unit tall world; phones need more. */
+    private static final float TB = 1.6f;
+    /** HUD icon scale. */
+    private static final float HS = 1.3f;
+    private static final float PAUSE_S = 2.4f;
+
+    /** Margins that keep the HUD clear of rounded screen corners. */
+    private static final float HUD_MARGIN_X = 56f;
+    private static final float HUD_TOP = 30f;
+
+    private int gameWidth;
+    private float viewLeft = 0f;
+    private float safeLeft = 0f;
+    private float safeRight = 0f;
     private final int gameHeight;
     private final int midY;
 
@@ -60,6 +76,7 @@ public class GameRenderer {
     private TextureRegion buttonDown, buttonUp, buttonSmallDown, buttonSmallUp;
 
     private Button againButton, exitButton, pauseButton, resumeButton;
+    private final TextureRegion lardFill = new TextureRegion();
     private final Color transitionColor = new Color();
     private final Color skyColor = new Color();
     private final Color specialColor = new Color();
@@ -93,8 +110,8 @@ public class GameRenderer {
 
         cam = new OrthographicCamera();
         cam.setToOrtho(true, gameWidth, gameHeight);
-        viewport = new FitViewport(gameWidth, gameHeight, cam);
-        viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
+        viewport = new ExtendViewport(gameWidth, gameHeight, MAX_W, gameHeight, cam);
+        updateLayout(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
         batcher = new SpriteBatch();
         shapeRenderer = new ShapeRenderer();
@@ -118,25 +135,60 @@ public class GameRenderer {
     }
 
     private void initButtons() {
-        float btnX = gameWidth / 2f - buttonUp.getRegionWidth() / 2f;
+        float btnX = viewLeft + gameWidth / 2f - buttonUp.getRegionWidth() / 2f;
         float btnW = buttonUp.getRegionWidth();
         float btnH = buttonUp.getRegionHeight();
 
         againButton = new Button(btnX, 95, btnW, btnH, buttonUp, buttonDown);
         resumeButton = new Button(btnX, 95, btnW, btnH, buttonUp, buttonDown);
         exitButton = new Button(btnX, btnH + 120, btnW, btnH, buttonUp, buttonDown);
+        float pw = buttonSmallUp.getRegionWidth() * PAUSE_S;
+        float ph = buttonSmallUp.getRegionHeight() * PAUSE_S;
         pauseButton = new Button(
-                gameWidth - buttonSmallUp.getRegionWidth() - 5,
-                lardE.getRegionHeight() + 10,
-                buttonSmallUp.getRegionWidth(),
-                buttonSmallUp.getRegionHeight(),
+                hudRight() - pw,
+                HUD_TOP + lardE.getRegionHeight() * HS + 16,
+                pw, ph,
                 buttonSmallUp,
                 buttonSmallDown
         );
     }
 
     public void resize(int width, int height) {
-        viewport.update(width, height, true);
+        updateLayout(width, height);
+        if (lardE != null && buttonUp != null) {
+            initButtons();
+        }
+    }
+
+    private void updateLayout(int width, int height) {
+        viewport.update(width, height, false);
+        float worldW = viewport.getWorldWidth();
+        float scale = viewport.getScreenWidth() / worldW;
+        safeLeft = scale > 0 ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
+        safeRight = scale > 0 ? Gdx.graphics.getSafeInsetRight() / scale : 0f;
+        gameWidth = Math.round(worldW);
+        // Left edge of the screen sits at x = -safeLeft so the playfield starts at the safe area.
+        viewLeft = -safeLeft;
+        cam.position.set(viewLeft + worldW / 2f, gameHeight / 2f, 0f);
+        cam.update();
+    }
+
+    private float hudRight() {
+        return viewLeft + gameWidth - safeRight - HUD_MARGIN_X;
+    }
+
+    public void restoreFonts() {
+        assets.fontUpheaval.getData().setScale(1f);
+        assets.fontUpheavalGray.getData().setScale(1f);
+        assets.fontUpheavalRed.getData().setScale(1f);
+        assets.fontUpheavalGreen.getData().setScale(1f);
+    }
+
+    private void drawLabelCentered(BitmapFont font, String text, Button b) {
+        glyphLayout.setText(font, text);
+        font.draw(batcher, text,
+                b.getX() + (b.getWidth() - glyphLayout.width) / 2f,
+                b.getY() + (b.getHeight() - glyphLayout.height) / 2f);
     }
 
     public Viewport getViewport() {
@@ -165,17 +217,17 @@ public class GameRenderer {
         updateSkyColor(prevCfg, currCfg, transT);
         shapeRenderer.begin(ShapeType.Filled);
         shapeRenderer.setColor(skyColor);
-        shapeRenderer.rect(0, 0, gameWidth, gameHeight);
+        shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
         shapeRenderer.end();
 
         // Update parallax scroll while moving
         if (myWorld.isRunning()) {
             horizonScrollX += (-scroller.scrollSpeed * currCfg.horizonParallax) * delta;
-            if (horizonScrollX >= gameWidth) {
-                horizonScrollX -= gameWidth;
+            if (horizonScrollX >= BASE_W) {
+                horizonScrollX -= BASE_W;
             }
             if (horizonScrollX < 0f) {
-                horizonScrollX += gameWidth;
+                horizonScrollX += BASE_W;
             }
         }
 
@@ -192,14 +244,12 @@ public class GameRenderer {
             drawPlatforms(currCfg);
             drawFood();
             drawJourneyHud(currCfg);
-            drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawPauseButton();
         } else if (myWorld.isReady()) {
             drawPlatforms(currCfg);
             drawLorenzoReady(runTime);
             drawJourneyHud(currCfg);
-            drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawGoAnnouncement();
         } else if (myWorld.isPaused()) {
@@ -209,7 +259,6 @@ public class GameRenderer {
             drawEatenFoodToast();
             drawFood();
             drawJourneyHud(currCfg);
-            drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawPauseMenu();
         } else if (myWorld.isGameOver() || myWorld.isHighScore()) {
@@ -217,7 +266,6 @@ public class GameRenderer {
             drawFood();
             drawLorenzoReady(runTime);
             drawJourneyHud(currCfg);
-            drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawHiScore(currCfg);
             drawButtons();
@@ -332,10 +380,12 @@ public class GameRenderer {
         float y = gameHeight - region.getRegionHeight();
         float w = region.getRegionWidth();
         float x = -horizonScrollX;
-        batcher.draw(region, x, y, w, region.getRegionHeight());
-        batcher.draw(region, x + w, y, w, region.getRegionHeight());
-        if (x + 2f * w < gameWidth) {
-            batcher.draw(region, x + 2f * w, y, w, region.getRegionHeight());
+        while (x > viewLeft) {
+            x -= w;
+        }
+        float right = viewLeft + gameWidth;
+        for (; x < right; x += w) {
+            batcher.draw(region, x, y, w, region.getRegionHeight());
         }
     }
 
@@ -387,10 +437,10 @@ public class GameRenderer {
             shapeRenderer.circle(lx, ly, 66f - pulse * 6f, 28);
         } else if (type == SpecialEffectType.CAFFEINE_FOCUS) {
             shapeRenderer.setColor(0.24f, 0.12f, 0.05f, 0.28f);
-            shapeRenderer.rect(0, 0, gameWidth, 18f);
-            shapeRenderer.rect(0, gameHeight - 18f, gameWidth, 18f);
-            shapeRenderer.rect(0, 0, 18f, gameHeight);
-            shapeRenderer.rect(gameWidth - 18f, 0, 18f, gameHeight);
+            shapeRenderer.rect(viewLeft, 0, gameWidth, 18f);
+            shapeRenderer.rect(viewLeft, gameHeight - 18f, gameWidth, 18f);
+            shapeRenderer.rect(viewLeft, 0, 18f, gameHeight);
+            shapeRenderer.rect(viewLeft + gameWidth - 18f, 0, 18f, gameHeight);
         } else if (type == SpecialEffectType.IRON_STOMACH) {
             shapeRenderer.setColor(0.72f, 0.90f, 1f, 0.24f);
             shapeRenderer.circle(lx, ly, 76f + pulse * 5f, 32);
@@ -412,7 +462,7 @@ public class GameRenderer {
             }
         } else if (type == SpecialEffectType.DRAGON_ROCKET) {
             shapeRenderer.setColor(1f, 0.82f, 0.15f, 0.52f);
-            shapeRenderer.rect(0, gameHeight - 16f, gameWidth, 8f);
+            shapeRenderer.rect(viewLeft, gameHeight - 16f, gameWidth, 8f);
             for (int i = 0; i < 5; i++) {
                 float ox = -28f - i * 20f;
                 float oy = (float) Math.sin(runTime * 22f + i * 1.4f) * 10f;
@@ -431,8 +481,8 @@ public class GameRenderer {
     private void drawActiveSpecialHudBar(boolean bannerVisible) {
         float barW = 300f;
         float barH = 32f;
-        float x = (gameWidth - barW) * 0.5f;
-        float y = bannerVisible ? 216f : 12f;
+        float x = viewLeft + (gameWidth - barW) * 0.5f;
+        float y = bannerVisible ? BANNER_BAR_Y : HUD_TOP;
         float frac = myWorld.getSpecialDuration() > 0f
                 ? clamp01(myWorld.getSpecialTimer() / myWorld.getSpecialDuration())
                 : 0f;
@@ -456,8 +506,8 @@ public class GameRenderer {
             return;
         }
         float barW = 300f;
-        float x = (gameWidth - barW) * 0.5f;
-        float y = bannerVisible ? 216f : 12f;
+        float x = viewLeft + (gameWidth - barW) * 0.5f;
+        float y = bannerVisible ? BANNER_BAR_Y : HUD_TOP;
         String text = type.label;
         if (type == SpecialEffectType.NEON_COMBO && myWorld.getSpecialComboCount() > 0) {
             text = text + " X" + myWorld.getSpecialComboCount();
@@ -465,64 +515,64 @@ public class GameRenderer {
         int secs = Math.max(0, (int) Math.ceil(myWorld.getSpecialTimer()));
         text = text + " " + secs + "S";
 
-        assets.fontUpheaval.getData().setScale(0.62f);
+        assets.fontUpheaval.getData().setScale(TB * (0.62f));
         glyphLayout.setText(assets.fontUpheaval, text);
         float tx = x + (barW - glyphLayout.width) * 0.5f;
         assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
         assets.fontUpheaval.draw(batcher, text, tx, y + 6f);
-        assets.fontUpheaval.getData().setScale(1f);
+        assets.fontUpheaval.getData().setScale(TB * (1f));
     }
 
     private void drawGoAnnouncement() {
-        assets.fontUpheavalGray.draw(batcher, "Click to go!", this.gameWidth / 2f - 100, this.gameHeight / 2f - 150);
+        String go = "Click to go!";
+        glyphLayout.setText(assets.fontUpheavalGray, go);
+        assets.fontUpheavalGray.draw(batcher, go, viewLeft + (gameWidth - glyphLayout.width) / 2f, this.gameHeight / 2f - 150);
     }
 
     private void drawButtons() {
         againButton.draw(batcher);
         exitButton.draw(batcher);
 
-        assets.fontUpheavalGray.draw(batcher, "TRY AGAIN", againButton.getX() + againButton.getWidth() / 2 - 70, againButton.getY() + 15);
-        assets.fontUpheavalGray.draw(batcher, "EXIT", exitButton.getX() + exitButton.getWidth() / 2 - 35, exitButton.getY() + 15);
+        drawLabelCentered(assets.fontUpheavalGray, "TRY AGAIN", againButton);
+        drawLabelCentered(assets.fontUpheavalGray, "EXIT", exitButton);
     }
 
     private void drawPauseMenu() {
         resumeButton.draw(batcher);
         exitButton.draw(batcher);
 
-        assets.fontUpheavalGray.draw(batcher, "RESUME", resumeButton.getX() + resumeButton.getWidth() / 2 - 70, resumeButton.getY() + 15);
-        assets.fontUpheavalGray.draw(batcher, "EXIT", exitButton.getX() + exitButton.getWidth() / 2 - 35, exitButton.getY() + 15);
+        drawLabelCentered(assets.fontUpheavalGray, "RESUME", resumeButton);
+        drawLabelCentered(assets.fontUpheavalGray, "EXIT", exitButton);
     }
 
     private void drawPauseButton() {
         pauseButton.draw(batcher);
     }
 
+    private float jarX() {
+        return hudRight() - lardE.getRegionWidth() * HS;
+    }
+
     private void drawLardJar(int lardLevel) {
-        batcher.draw(lardE, this.gameWidth - 83, 5, lardE.getRegionWidth(), lardE.getRegionHeight());
-        batcher.flush();
+        float jw = lardE.getRegionWidth() * HS;
+        float jh = lardE.getRegionHeight() * HS;
+        float jx = jarX();
+        batcher.draw(lardE, jx, HUD_TOP, jw, jh);
 
-        int showLevel = Math.max(1, lardLevel);
+        // Crop the full-jar texture directly (no scissor: it misbehaves with the extended viewport).
+        int srcH = 120;
+        int lvl = Math.max(1, Math.min(srcH, lardLevel));
+        lardFill.setTexture(lardF.getTexture());
+        lardFill.setRegion(74, srcH - lvl, 74, lvl);
+        lardFill.flip(false, true);
+        batcher.draw(lardFill, jx, HUD_TOP + jh - lvl * HS, jw, lvl * HS);
 
-        Rectangle scissors = new Rectangle();
-        Rectangle clipBounds = new Rectangle(this.gameWidth - 83, 125, lardF.getRegionWidth(), -showLevel);
-        ScissorStack.calculateScissors(
-                cam,
-                viewport.getScreenX(),
-                viewport.getScreenY(),
-                viewport.getScreenWidth(),
-                viewport.getScreenHeight(),
-                batcher.getTransformMatrix(),
-                clipBounds,
-                scissors
-        );
-        if (ScissorStack.pushScissors(scissors)) {
-            batcher.draw(lardF, this.gameWidth - 83, 5, lardF.getRegionWidth(), lardF.getRegionHeight());
-            batcher.flush();
-            ScissorStack.popScissors();
-        }
-
-        int length = String.valueOf(lardLevel).length();
-        assets.fontUpheaval.draw(batcher, String.valueOf(lardLevel), this.gameWidth - 55 - (3 * length), 60f);
+        String num = String.valueOf(lardLevel);
+        glyphLayout.setText(assets.fontUpheaval, num);
+        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.6f);
+        assets.fontUpheaval.draw(batcher, num, jx + (jw - glyphLayout.width) / 2f + 2f, HUD_TOP + jh * 0.5f - glyphLayout.height / 2f + 2f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+        assets.fontUpheaval.draw(batcher, num, jx + (jw - glyphLayout.width) / 2f, HUD_TOP + jh * 0.5f - glyphLayout.height / 2f);
     }
 
     private void drawPlatforms(CountryConfig cfg) {
@@ -609,17 +659,17 @@ public class GameRenderer {
             int length = msg.length();
 
             if (lorenzo.getMsgType() == MessageType.POSITIVE) {
-                assets.fontUpheavalGreen.getData().setScale(1.2f);
-                assets.fontUpheavalGreen.draw(batcher, msg, lorenzo.getX() - (3 * length), lorenzo.getY() - 5);
-                assets.fontUpheavalGreen.getData().setScale(1f);
+                assets.fontUpheavalGreen.getData().setScale(TB * (1.2f));
+                assets.fontUpheavalGreen.draw(batcher, msg, Math.max(16f, lorenzo.getX() - (6 * length)), lorenzo.getY() - 30);
+                assets.fontUpheavalGreen.getData().setScale(TB * (1f));
             } else if (lorenzo.getMsgType() == MessageType.NEGATIVE) {
-                assets.fontUpheavalRed.getData().setScale(1.2f);
-                assets.fontUpheavalRed.draw(batcher, msg, lorenzo.getX() - (3 * length), lorenzo.getY() - 5);
-                assets.fontUpheavalRed.getData().setScale(1f);
+                assets.fontUpheavalRed.getData().setScale(TB * (1.2f));
+                assets.fontUpheavalRed.draw(batcher, msg, Math.max(16f, lorenzo.getX() - (6 * length)), lorenzo.getY() - 30);
+                assets.fontUpheavalRed.getData().setScale(TB * (1f));
             } else if (lorenzo.getMsgType() == MessageType.NEUTRAL) {
-                assets.fontUpheavalGray.getData().setScale(1.2f);
-                assets.fontUpheavalGray.draw(batcher, msg, lorenzo.getX() - (3 * length), lorenzo.getY() - 5);
-                assets.fontUpheavalGray.getData().setScale(1f);
+                assets.fontUpheavalGray.getData().setScale(TB * (1.2f));
+                assets.fontUpheavalGray.draw(batcher, msg, Math.max(16f, lorenzo.getX() - (6 * length)), lorenzo.getY() - 30);
+                assets.fontUpheavalGray.getData().setScale(TB * (1f));
             }
         }
     }
@@ -651,11 +701,11 @@ public class GameRenderer {
             scale = 0.82f;
         }
 
-        font.getData().setScale(scale);
+        font.getData().setScale(TB * (scale));
         glyphLayout.setText(font, text);
 
         float x = myWorld.getLastEatenX() - glyphLayout.width * 0.5f;
-        float maxX = Math.max(16f, gameWidth - glyphLayout.width - 16f);
+        float maxX = Math.max(16f, viewLeft + gameWidth - safeRight - glyphLayout.width - 16f);
         if (x < 16f) x = 16f;
         if (x > maxX) x = maxX;
         float y = Math.max(96f, myWorld.getLastEatenY() - 38f * Interpolation.pow2Out.apply(progress));
@@ -666,25 +716,47 @@ public class GameRenderer {
         font.draw(batcher, text, x, y);
 
         font.setColor(1f, 1f, 1f, 1f);
-        font.getData().setScale(1f);
+        font.getData().setScale(TB * (1f));
     }
 
+    private static final float BANNER_FLAG_Y = 150f;
+    private static final float BANNER_TEXT_Y = 268f;
+    private static final float BANNER_BAR_Y = 352f;
+    private static final float HUD_LEFT = 22f;
+    private static final float FLAG_W = 72f;
+    private static final float FLAG_H = 48f;
+
+    /** Distance (km) as plain digits, right-aligned next to the lard jar. */
     private void drawJourneyHud(CountryConfig cfg) {
-        String label = (cfg.index + 1) + "/10 " + cfg.displayName;
-        assets.fontUpheaval.getData().setScale(0.75f);
-        assets.fontUpheaval.draw(batcher, label, 16f, 12f);
-        assets.fontUpheaval.draw(batcher, myWorld.getDistanceKm() + " / " + JourneyConfig.TOTAL_KM + " KM", 16f, 52f);
-        assets.fontUpheaval.getData().setScale(1f);
+        String km = String.valueOf(myWorld.getDistanceKm());
+        float jarMidY = HUD_TOP + lardE.getRegionHeight() * HS * 0.5f;
+        assets.fontUpheaval.getData().setScale(TB * 1.1f);
+        glyphLayout.setText(assets.fontUpheaval, km);
+        float x = jarX() - 16f - glyphLayout.width;
+        float y = jarMidY - glyphLayout.height / 2f;
+        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.6f);
+        assets.fontUpheaval.draw(batcher, km, x + 2f, y + 2f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+        assets.fontUpheaval.draw(batcher, km, x, y);
+        assets.fontUpheaval.getData().setScale(TB);
     }
 
     private void drawJourneyProgressBar(CountryConfig cfg) {
-        float barX = 16f;
-        float barY = 36f;
-        float barW = 240f;
-        float barH = 10f;
+        float barX = HUD_LEFT + FLAG_W + 14f;
+        float barW = 260f;
+        float barH = 18f;
+        float barY = HUD_TOP + 2f + (FLAG_H - barH) / 2f;
         float progress = Math.min(1f, myWorld.getFloorsCleared() / (float) JourneyConfig.TOTAL_FLOORS);
 
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
+
+        // country flag with a dark frame, left of the journey text
+        shapeRenderer.setColor(0f, 0f, 0f, 0.6f);
+        shapeRenderer.rect(HUD_LEFT - 2f, HUD_TOP - 1f, FLAG_W + 4f, FLAG_H + 4f);
+        CountryFlagRenderer.drawFlag(shapeRenderer, cfg.id, HUD_LEFT, HUD_TOP + 1f, FLAG_W, FLAG_H, 1f);
+
         shapeRenderer.setColor(0.1f, 0.1f, 0.14f, 0.7f);
         shapeRenderer.rect(barX, barY, barW, barH);
         shapeRenderer.setColor(1f, 0.85f, 0.3f, 0.95f);
@@ -697,8 +769,8 @@ public class GameRenderer {
             shapeRenderer.rect(tx, barY, 1.5f, barH);
         }
         shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
-
     private float getBannerAlpha() {
         float timer = myWorld.getBannerTimer();
         if (timer <= 0f) {
@@ -711,6 +783,35 @@ public class GameRenderer {
             alpha = (GameWorld.BANNER_DURATION - timer) / 0.35f;
         }
         return clamp01(alpha);
+    }
+
+    private void drawCountryBanner(CountryConfig cfg) {
+        float alpha = getBannerAlpha();
+        if (alpha <= 0.01f) {
+            return;
+        }
+
+        String title = "COUNTRY " + (cfg.index + 1) + "/10: " + cfg.displayName;
+        String sub = cfg.bannerSubtitle + " (" + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " KM)";
+
+        assets.fontUpheaval.getData().setScale(TB * 0.8f);
+        glyphLayout.setText(assets.fontUpheaval, title);
+        float tx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
+        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.55f);
+        assets.fontUpheaval.draw(batcher, title, tx + 2f, BANNER_TEXT_Y + 2f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
+        assets.fontUpheaval.draw(batcher, title, tx, BANNER_TEXT_Y);
+
+        assets.fontUpheaval.getData().setScale(TB * 0.6f);
+        glyphLayout.setText(assets.fontUpheaval, sub);
+        float sx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
+        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.55f);
+        assets.fontUpheaval.draw(batcher, sub, sx + 2f, BANNER_TEXT_Y + 40f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
+        assets.fontUpheaval.draw(batcher, sub, sx, BANNER_TEXT_Y + 38f);
+
+        assets.fontUpheaval.getData().setScale(TB);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
     }
 
     private void drawBorderFadeOverlay(CountryConfig cfg) {
@@ -733,7 +834,7 @@ public class GameRenderer {
         float gCol = lerp(0.08f, cfg.skyG, 0.25f);
         float bCol = lerp(0.14f, cfg.skyB, 0.25f);
         shapeRenderer.setColor(rCol, gCol, bCol, clamp01(alpha));
-        shapeRenderer.rect(0, 0, gameWidth, gameHeight);
+        shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
     }
 
     private void drawCountryBannerFlag(CountryConfig cfg) {
@@ -748,55 +849,24 @@ public class GameRenderer {
                 : 1f;
         float w = 168f * pop;
         float h = 108f * pop;
-        float x = (gameWidth - w) * 0.5f;
-        float y = 94f + (108f - h) * 0.5f;
+        float x = viewLeft + (gameWidth - w) * 0.5f;
+        float y = BANNER_FLAG_Y + (108f - h) * 0.5f;
         CountryFlagRenderer.drawFlag(shapeRenderer, cfg.id, x, y, w, h, alpha);
     }
 
-    private void drawCountryBanner(CountryConfig cfg) {
-        float alpha = getBannerAlpha();
-        if (alpha <= 0.01f) {
-            return;
-        }
-
-        String title = "COUNTRY " + (cfg.index + 1) + "/10: " + cfg.displayName;
-        String sub = cfg.bannerSubtitle + " (" + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " KM)";
-
-        assets.fontUpheaval.getData().setScale(1.05f);
-        glyphLayout.setText(assets.fontUpheaval, title);
-        float tx = (gameWidth - glyphLayout.width) * 0.5f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.55f);
-        assets.fontUpheaval.draw(batcher, title, tx + 2f, 34f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
-        assets.fontUpheaval.draw(batcher, title, tx, 32f);
-
-        assets.fontUpheaval.getData().setScale(0.75f);
-        glyphLayout.setText(assets.fontUpheaval, sub);
-        float sx = (gameWidth - glyphLayout.width) * 0.5f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.55f);
-        assets.fontUpheaval.draw(batcher, sub, sx + 2f, 66f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
-        assets.fontUpheaval.draw(batcher, sub, sx, 64f);
-
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-    }
-
-    private void drawScoreCoin() {
-        batcher.draw(scoreCoin, this.gameWidth - 160, 5, scoreCoin.getRegionWidth(), scoreCoin.getRegionHeight());
-        String val = "" + myWorld.getDistanceKm();
-        int length = val.length();
-        assets.fontUpheaval.getData().setScale(length >= 4 ? 0.65f : 0.85f);
-        assets.fontUpheaval.draw(batcher, val, this.gameWidth - 135 - (4 * length), 25);
-        assets.fontUpheaval.getData().setScale(1f);
-    }
 
     private void drawHiScore(CountryConfig cfg) {
-        if (myWorld.isHighScore()) {
-            assets.fontUpheaval.draw(batcher, "NEW RECORD! " + prefs.getHighScore() + " KM (" + cfg.displayName + ")", 180, midY + 40);
-        } else {
-            assets.fontUpheaval.draw(batcher, "FLEW " + prefs.getLastScore() + " KM (" + cfg.displayName + "). BEST: " + prefs.getHighScore() + " KM", 130, midY + 40);
-        }
+        String t = myWorld.isHighScore()
+                ? "NEW RECORD! " + prefs.getHighScore() + " KM (" + cfg.displayName + ")"
+                : "FLEW " + prefs.getLastScore() + " KM (" + cfg.displayName + "). BEST: " + prefs.getHighScore() + " KM";
+        assets.fontUpheaval.getData().setScale(TB * 0.9f);
+        glyphLayout.setText(assets.fontUpheaval, t);
+        float x = viewLeft + (gameWidth - glyphLayout.width) / 2f;
+        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.6f);
+        assets.fontUpheaval.draw(batcher, t, x + 2f, midY + 12f + 2f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+        assets.fontUpheaval.draw(batcher, t, x, midY + 12f);
+        assets.fontUpheaval.getData().setScale(TB);
     }
 
     private void initGameObjects() {
@@ -837,13 +907,17 @@ public class GameRenderer {
             Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
             shapeRenderer.begin(ShapeType.Filled);
             shapeRenderer.setColor(transitionColor.r, transitionColor.g, transitionColor.b, transitionAlpha);
-            shapeRenderer.rect(0, 0, gameWidth, gameHeight);
+            shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
             shapeRenderer.end();
             Gdx.gl.glDisable(GL20.GL_BLEND);
         }
     }
 
     private void prepareFonts() {
+        assets.fontUpheaval.getData().setScale(TB);
+        assets.fontUpheavalGray.getData().setScale(TB);
+        assets.fontUpheavalRed.getData().setScale(TB);
+        assets.fontUpheavalGreen.getData().setScale(TB);
         assets.fontUpheavalGray.setColor(1, 1, 1, 1);
         assets.fontUpheavalGreen.setColor(1, 1, 1, 1);
         assets.fontUpheavalRed.setColor(1, 1, 1, 1);

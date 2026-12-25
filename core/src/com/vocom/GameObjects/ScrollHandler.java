@@ -13,7 +13,7 @@ import com.vocom.Journey.PlatformGenerator.PlatformSpec;
 
 public class ScrollHandler {
 
-    public static final int POOL_SIZE = 4;
+    public static final int POOL_SIZE = 10;
 
     private final Cplatform[] platforms = new Cplatform[POOL_SIZE];
     private final Food[] onPlatformFoods = new Food[POOL_SIZE];

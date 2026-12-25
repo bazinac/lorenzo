@@ -203,6 +203,10 @@ public class GameAssets implements Disposable {
         fontUpheavalGray = manager.get(FNT_UPHEAVAL_GRAY, BitmapFont.class);
         fontUpheavalRed = manager.get(FNT_UPHEAVAL_RED, BitmapFont.class);
         fontUpheavalGreen = manager.get(FNT_UPHEAVAL_GREEN, BitmapFont.class);
+        fontUpheaval.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        fontUpheavalGray.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        fontUpheavalRed.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        fontUpheavalGreen.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
     }
 
     private void loadAll() {

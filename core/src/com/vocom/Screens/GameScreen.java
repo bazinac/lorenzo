@@ -46,6 +46,7 @@ public class GameScreen implements Screen {
 
     @Override
     public void hide() {
+        renderer.restoreFonts();
     }
 
     @Override
@@ -62,6 +63,7 @@ public class GameScreen implements Screen {
     @Override
     public void dispose() {
         if (renderer != null) {
+            renderer.restoreFonts();
             renderer.dispose();
         }
     }
