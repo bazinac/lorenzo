@@ -13,14 +13,14 @@ public class GameScreen implements Screen {
     private static final int GAME_WIDTH = 960;
     private static final int GAME_HEIGHT = 720;
 
-    private GameWorld world;
-    private GameRenderer renderer;
+    private final GameWorld world;
+    private final GameRenderer renderer;
 
     private float runTime = 0;
 
     public GameScreen(LorenzoGame game) {
         world = new GameWorld(GAME_WIDTH, GAME_HEIGHT, game);
-        renderer = new GameRenderer(world, GAME_WIDTH, GAME_HEIGHT);
+        renderer = new GameRenderer(world, game.getAssets(), game.getPrefs(), GAME_WIDTH, GAME_HEIGHT);
 
         Gdx.input.setInputProcessor(new InputHandler(world, renderer, renderer.getViewport()));
         Gdx.input.setCatchKey(Input.Keys.BACK, true);

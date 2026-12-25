@@ -3,11 +3,9 @@ package com.vocom.GameObjects;
 
 import java.util.Random;
 
-import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.math.Circle;
 import com.badlogic.gdx.math.Intersector;
 import com.badlogic.gdx.math.Vector2;
-import com.vocom.Helpers.AssetLoader;
 
 public class Food extends Scrollable{
 	
@@ -16,7 +14,6 @@ public class Food extends Scrollable{
     public static final int FOOD_MIN_POS = 75;
 	
     private Circle body;
-    private TextureRegion sprite;
 
 	public enum Kind {
         NOTHING,
@@ -84,7 +81,6 @@ public class Food extends Scrollable{
         this.isPickedUp = another.isPickedUp;
     	
         this.position = another.position;
-        this.sprite = another.sprite;
     	
       }
     
@@ -169,7 +165,6 @@ public class Food extends Scrollable{
 		this.effectType = EffectType.NOTHING;
 		
 		this.isVisible = false;		
-		this.sprite = null;	
 		this.lardEffect = 0;
 	}
 	
@@ -218,210 +213,174 @@ public class Food extends Scrollable{
 		this.isVisible = true;
 		this.kindCode = r.nextInt(maxInt - minInt + 1) + minInt;
 		switch (kindCode) {
-        case 1:  
-        		 this.kind = Kind.BEEF;
-        		 this.effectType = EffectType.BONUS;
-        		 this.lardEffect = 7;
-        		 this.sprite = AssetLoader.beef;        		 
-                 break;
-        case 2:          		 
-        		 this.kind = Kind.BURGER;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 8;
-				 this.sprite = AssetLoader.burger;        		 
-		         break;
-        case 3:          		 
-		   		 this.kind = Kind.CAKE;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 8;
-				 this.sprite = AssetLoader.cake;        		 
-			     break; 
-	    case 4:          		 
-	  		 	 this.kind = Kind.FRIES;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 9;
-				 this.sprite = AssetLoader.fries;        		 
-		         break;
-	    case 5:          		 
-		   		 this.kind = Kind.GUMMI;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 7;
-				 this.sprite = AssetLoader.gummi;        		 
-			     break; 
-	    case 6:          		 
-		 	 	 this.kind = Kind.CHICKEN;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 5;
-				 this.sprite = AssetLoader.chicken;        		 
-				 break;
-		case 7:          		 
-		 		 this.kind = Kind.CHOCO;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 6;
-				 this.sprite = AssetLoader.choco;        		 
-			     break; 		
-		case 8:          		 
-		 		 this.kind = Kind.PIZZA;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 6;
-				 this.sprite = AssetLoader.pizza;        		 
-			     break;
-		case 9:          		 
-		 		 this.kind = Kind.SALAMI;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 9;
-				 this.sprite = AssetLoader.salami;        		 
-			     break; 
-		case 10:          		 
-		 		 this.kind = Kind.WURST;
-				 this.effectType = EffectType.BONUS;
-				 this.lardEffect = 10;
-				 this.sprite = AssetLoader.wurst;        		 
-			     break; 
-
-			     
-        case 11:  
-		   		 this.kind = Kind.ALMOND;
-		   		 this.effectType = EffectType.NEUTRAL;
-		   		 this.lardEffect = 1;
-		   		 this.sprite = AssetLoader.almonds;        		 
-		         break;
-	    case 12:          		 
-		   		 this.kind = Kind.BOLETUS;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 2;
-				 this.sprite = AssetLoader.boletus;        		 
-			     break; 
-	    case 13:          		 
-	 		 	 this.kind = Kind.BREAD;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 4;
-				 this.sprite = AssetLoader.bread;        		 
-		         break;
-	    case 14:          		 
-		   		 this.kind = Kind.EGGS;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 3;
-				 this.sprite = AssetLoader.eggs;        		 
-			     break; 
-	    case 15:          		 
-		 	 	 this.kind = Kind.FISH;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 1;
-				 this.sprite = AssetLoader.fish;        		 
-				 break;
-		case 16:          		 
-		 		 this.kind = Kind.CHEESE;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 3;
-				 this.sprite = AssetLoader.cheese;        		 
-			     break; 		
-		case 17:          		 
-		 		 this.kind = Kind.POTATO;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 2;
-				 this.sprite = AssetLoader.potato;        		 
-			     break;
-		case 18:          		 
-		 		 this.kind = Kind.RICE;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 2;
-				 this.sprite = AssetLoader.rice;        		 
-			     break; 
-		case 19:          		 
-		 		 this.kind = Kind.SPAGHETTI;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 4;
-				 this.sprite = AssetLoader.spaghetti;        		 
-			     break; 
-	    case 20:          		 
-	  		 	 this.kind = Kind.SUSHI;
-				 this.effectType = EffectType.NEUTRAL;
-				 this.lardEffect = 3;
-				 this.sprite = AssetLoader.sushi;        		 
-		         break;
-		      
-		         
-        case 21:  
-		   		 this.kind = Kind.APPLE;
-		   		 this.effectType = EffectType.MALUS;
-		   		 this.lardEffect = -3;
-		   		 this.sprite = AssetLoader.apple;        		 
-		         break;
-	    case 22:          		 
-		   		 this.kind = Kind.BROCCOLI;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -5;
-				 this.sprite = AssetLoader.broccoli;        		 
-			     break; 
-	    case 23:          		 
-	 		 	 this.kind = Kind.CABBAGE;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -5;
-				 this.sprite = AssetLoader.cabbage;        		 
-		         break;
-	    case 24:          		 
-		   		 this.kind = Kind.CARROT;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -4;
-				 this.sprite = AssetLoader.carrot;        		 
-			     break; 
-	    case 25:          		 
-		 	 	 this.kind = Kind.GARLIC;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -2;
-				 this.sprite = AssetLoader.garlic;        		 
-				 break;
-		case 26:          		 
-		 		 this.kind = Kind.ONION;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -2;
-				 this.sprite = AssetLoader.onion;        		 
-			     break; 		
-		case 27:          		 
-		 		 this.kind = Kind.ORANGE;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -1;
-				 this.sprite = AssetLoader.orange;        		 
-			     break;
-		case 28:          		 
-		 		 this.kind = Kind.PEAR;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -1;
-				 this.sprite = AssetLoader.pear;        		 
-			     break; 
-		case 29:          		 
-		 		 this.kind = Kind.RADDISH;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -4;
-				 this.sprite = AssetLoader.raddish;        		 
-			     break; 
-	    case 30:          		 
-	  		 	 this.kind = Kind.TOMATO;
-				 this.effectType = EffectType.MALUS;
-				 this.lardEffect = -3;
-				 this.sprite = AssetLoader.tomato;        		 
-		         break;
-		         
-		         
-		case 31:       
-			 	if (specialsAllowed){
-			 		 this.kind = Kind.AMANITA;
-					 this.effectType = EffectType.SPECIAL;
-					 this.lardEffect = 5;
-					 this.sprite = AssetLoader.amanita; 
-				 }
-				 else forceNothing();
-				 break;
-		case 32: 
-				 if (specialsAllowed){
-		 		 	 this.kind = Kind.BEER;
-					 this.effectType = EffectType.SPECIAL;
-					 this.lardEffect = 15;
-					 this.sprite = AssetLoader.beer;         
-				 }
-				 else forceNothing();
-				 break;
+        case 1:
+            this.kind = Kind.BEEF;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 7;
+            break;
+        case 2:
+            this.kind = Kind.BURGER;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 8;
+            break;
+        case 3:
+            this.kind = Kind.CAKE;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 8;
+            break;
+        case 4:
+            this.kind = Kind.FRIES;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 9;
+            break;
+        case 5:
+            this.kind = Kind.GUMMI;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 7;
+            break;
+        case 6:
+            this.kind = Kind.CHICKEN;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 5;
+            break;
+        case 7:
+            this.kind = Kind.CHOCO;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 6;
+            break;
+        case 8:
+            this.kind = Kind.PIZZA;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 6;
+            break;
+        case 9:
+            this.kind = Kind.SALAMI;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 9;
+            break;
+        case 10:
+            this.kind = Kind.WURST;
+            this.effectType = EffectType.BONUS;
+            this.lardEffect = 10;
+            break;
+        case 11:
+            this.kind = Kind.ALMOND;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 1;
+            break;
+        case 12:
+            this.kind = Kind.BOLETUS;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 2;
+            break;
+        case 13:
+            this.kind = Kind.BREAD;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 4;
+            break;
+        case 14:
+            this.kind = Kind.EGGS;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 3;
+            break;
+        case 15:
+            this.kind = Kind.FISH;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 1;
+            break;
+        case 16:
+            this.kind = Kind.CHEESE;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 3;
+            break;
+        case 17:
+            this.kind = Kind.POTATO;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 2;
+            break;
+        case 18:
+            this.kind = Kind.RICE;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 2;
+            break;
+        case 19:
+            this.kind = Kind.SPAGHETTI;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 4;
+            break;
+        case 20:
+            this.kind = Kind.SUSHI;
+            this.effectType = EffectType.NEUTRAL;
+            this.lardEffect = 3;
+            break;
+        case 21:
+            this.kind = Kind.APPLE;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -3;
+            break;
+        case 22:
+            this.kind = Kind.BROCCOLI;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -5;
+            break;
+        case 23:
+            this.kind = Kind.CABBAGE;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -5;
+            break;
+        case 24:
+            this.kind = Kind.CARROT;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -4;
+            break;
+        case 25:
+            this.kind = Kind.GARLIC;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -2;
+            break;
+        case 26:
+            this.kind = Kind.ONION;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -2;
+            break;
+        case 27:
+            this.kind = Kind.ORANGE;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -1;
+            break;
+        case 28:
+            this.kind = Kind.PEAR;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -1;
+            break;
+        case 29:
+            this.kind = Kind.RADDISH;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -4;
+            break;
+        case 30:
+            this.kind = Kind.TOMATO;
+            this.effectType = EffectType.MALUS;
+            this.lardEffect = -3;
+            break;
+        case 31:
+            if (specialsAllowed) {
+                this.kind = Kind.AMANITA;
+                this.effectType = EffectType.SPECIAL;
+                this.lardEffect = 5;
+            } else {
+                forceNothing();
+            }
+            break;
+        case 32:
+            if (specialsAllowed) {
+                this.kind = Kind.BEER;
+                this.effectType = EffectType.SPECIAL;
+                this.lardEffect = 15;
+            } else {
+                forceNothing();
+            }
+            break;
 		}
 		
 
@@ -437,11 +396,6 @@ public class Food extends Scrollable{
     public boolean isVisible() {
 		return isVisible;
 	}
-    
-    public TextureRegion getSprite() {
-		return sprite;
-	}
-
 
 	public int getKindCode() {
 		return kindCode;

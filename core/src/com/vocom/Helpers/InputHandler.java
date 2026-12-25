@@ -21,6 +21,7 @@ public class InputHandler implements InputProcessor {
     private IntroScreen intro;
     private CreditsScreen credits;
     private GameRenderer rend;
+    private GamePrefs prefs;
 
     private int clickCntr = 0;
 
@@ -37,8 +38,9 @@ public class InputHandler implements InputProcessor {
         this.viewport = viewport;
     }
 
-    public InputHandler(MenuScreen menu, Viewport viewport) {
+    public InputHandler(MenuScreen menu, GamePrefs prefs, Viewport viewport) {
         this.menu = menu;
+        this.prefs = prefs;
         this.viewport = viewport;
     }
 
@@ -87,7 +89,7 @@ public class InputHandler implements InputProcessor {
                 menu.playCredits();
             }
             if (isButtonDown(menu.getMuteButton(), worldX, worldY)) {
-                AssetLoader.setMuteStatus(!AssetLoader.getMuteStatus());
+                prefs.setSoundEnabled(!prefs.isSoundEnabled());
             }
         } else if (intro != null) {
             clickCntr++;

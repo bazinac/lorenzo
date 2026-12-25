@@ -3,14 +3,15 @@ package com.vocom.Screens;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Screen;
-import com.badlogic.gdx.graphics.GL30;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
-import com.vocom.Helpers.AssetLoader;
+import com.vocom.Helpers.GameAssets;
+import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.InputHandler;
 import com.vocom.Lorenzo.LorenzoGame;
 import com.vocom.UI.Button;
@@ -21,9 +22,11 @@ public class MenuScreen implements Screen {
     private static final float GAME_HEIGHT = 720f;
 
     private SpriteBatch batcher;
-    private OrthographicCamera cam;
-    private Viewport viewport;
-    private LorenzoGame game;
+    private final OrthographicCamera cam;
+    private final Viewport viewport;
+    private final LorenzoGame game;
+    private final GameAssets assets;
+    private final GamePrefs prefs;
     private TextureRegion buttonDown, buttonUp;
     private Sprite sprite;
 
@@ -31,13 +34,15 @@ public class MenuScreen implements Screen {
 
     public MenuScreen(LorenzoGame g) {
         this.game = g;
+        this.assets = g.getAssets();
+        this.prefs = g.getPrefs();
 
         cam = new OrthographicCamera();
         cam.setToOrtho(true, GAME_WIDTH, GAME_HEIGHT);
         viewport = new FitViewport(GAME_WIDTH, GAME_HEIGHT, cam);
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
 
-        Gdx.input.setInputProcessor(new InputHandler(this, viewport));
+        Gdx.input.setInputProcessor(new InputHandler(this, prefs, viewport));
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
     }
 
@@ -57,7 +62,7 @@ public class MenuScreen implements Screen {
     }
 
     public void startNewGame() {
-        if (!AssetLoader.getIntroPlayedStatus()) {
+        if (!prefs.isIntroPlayed()) {
             game.setScreen(new IntroScreen(game, false));
         } else {
             game.setScreen(new GameScreen(game));
@@ -75,7 +80,7 @@ public class MenuScreen implements Screen {
     @Override
     public void render(float delta) {
         Gdx.gl.glClearColor(1, 1, 1, 1);
-        Gdx.gl.glClear(GL30.GL_COLOR_BUFFER_BIT);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
         viewport.apply();
         cam.update();
         batcher.setProjectionMatrix(cam.combined);
@@ -88,14 +93,14 @@ public class MenuScreen implements Screen {
         muteButton.draw(batcher);
         infoButton.draw(batcher);
 
-        AssetLoader.fontUpheavalGray.setColor(1, 1, 1, 1);
-        AssetLoader.fontUpheavalGray.draw(batcher, "PLAY", playButton.getX() + playButton.getWidth() / 2 - 50, playButton.getY() + 15);
-        AssetLoader.fontUpheavalGray.draw(batcher, "INTRO", introButton.getX() + introButton.getWidth() / 2 - 50, introButton.getY() + 15);
-        AssetLoader.fontUpheavalGray.draw(batcher, "INFO", infoButton.getX() + infoButton.getWidth() / 2 - 50, infoButton.getY() + 15);
-        AssetLoader.fontUpheavalGray.draw(batcher, "EXIT", exitButton.getX() + exitButton.getWidth() / 2 - 50, exitButton.getY() + 15);
+        assets.fontUpheavalGray.setColor(1, 1, 1, 1);
+        assets.fontUpheavalGray.draw(batcher, "PLAY", playButton.getX() + playButton.getWidth() / 2 - 50, playButton.getY() + 15);
+        assets.fontUpheavalGray.draw(batcher, "INTRO", introButton.getX() + introButton.getWidth() / 2 - 50, introButton.getY() + 15);
+        assets.fontUpheavalGray.draw(batcher, "INFO", infoButton.getX() + infoButton.getWidth() / 2 - 50, infoButton.getY() + 15);
+        assets.fontUpheavalGray.draw(batcher, "EXIT", exitButton.getX() + exitButton.getWidth() / 2 - 50, exitButton.getY() + 15);
 
-        String muteButString = AssetLoader.getMuteStatus() ? "SOUND: ON" : "SOUND: OFF";
-        AssetLoader.fontUpheavalGray.draw(batcher, muteButString, muteButton.getX() + muteButton.getWidth() / 2 - 50, muteButton.getY() + 15);
+        String muteButString = prefs.isSoundEnabled() ? "SOUND: ON" : "SOUND: OFF";
+        assets.fontUpheavalGray.draw(batcher, muteButString, muteButton.getX() + muteButton.getWidth() / 2 - 50, muteButton.getY() + 15);
 
         batcher.end();
     }
@@ -125,9 +130,9 @@ public class MenuScreen implements Screen {
     }
 
     private void initAssets() {
-        buttonDown = AssetLoader.buttonDown;
-        buttonUp = AssetLoader.buttonUp;
-        sprite = new Sprite(AssetLoader.gameLogo);
+        buttonDown = assets.buttonDown;
+        buttonUp = assets.buttonUp;
+        sprite = new Sprite(assets.gameLogo);
     }
 
     public Button getPlayButton() {

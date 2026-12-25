@@ -3,7 +3,7 @@ package com.vocom.GameObjects;
 import com.badlogic.gdx.math.Circle;
 import com.badlogic.gdx.math.Rectangle;
 import com.badlogic.gdx.math.Vector2;
-import com.vocom.Helpers.SoundController;
+import com.vocom.Helpers.GameAudio;
 
 public class Lorenzo {
 
@@ -49,13 +49,13 @@ public class Lorenzo {
 	private Circle boundingCircle;
     private Rectangle landingPad;
     
-    private SoundController sound;
+    private GameAudio sound;
 
     private static final float MSG_DURATION = 0.75f;
     private float msgTimer = 0f;
 
 
-    public Lorenzo(float x, float y, int width, int height, SoundController sound) {
+    public Lorenzo(float x, float y, int width, int height, GameAudio sound) {
         this.width = width;
         this.height = height;
         this.lastY = y;

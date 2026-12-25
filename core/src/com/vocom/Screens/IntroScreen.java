@@ -1,17 +1,10 @@
 package com.vocom.Screens;
 
-import aurelienribon.tweenengine.BaseTween;
-import aurelienribon.tweenengine.Timeline;
-import aurelienribon.tweenengine.Tween;
-import aurelienribon.tweenengine.TweenCallback;
-import aurelienribon.tweenengine.TweenEquations;
-import aurelienribon.tweenengine.TweenManager;
-
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.GL30;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
@@ -20,30 +13,33 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer.ShapeType;
+import com.badlogic.gdx.math.Interpolation;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
-import com.vocom.Helpers.AssetLoader;
+import com.vocom.Helpers.GameAssets;
+import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.InputHandler;
 import com.vocom.Helpers.SoundController;
+import com.vocom.Helpers.TweenTimeline;
 import com.vocom.Lorenzo.LorenzoGame;
-import com.vocom.TweenAccessors.BitmapFontAccessor;
-import com.vocom.TweenAccessors.SpriteAccessor;
 
 public class IntroScreen implements Screen {
 
     private static final float GAME_WIDTH = 960f;
     private static final float GAME_HEIGHT = 720f;
 
-    private SoundController sound;
+    private final SoundController sound;
 
-    private TweenManager manager;
+    private TweenTimeline timeline;
     private SpriteBatch batcher;
     private ShapeRenderer shapeRenderer;
-    private OrthographicCamera cam;
-    private Viewport viewport;
-    private LorenzoGame game;
+    private final OrthographicCamera cam;
+    private final Viewport viewport;
+    private final LorenzoGame game;
+    private final GameAssets assets;
+    private final GamePrefs prefs;
     private float runTime;
-    private boolean introOnly;
+    private final boolean introOnly;
 
     private Sprite farmSprite;
     private Sprite rainbowSprite;
@@ -74,9 +70,11 @@ public class IntroScreen implements Screen {
 
     public IntroScreen(LorenzoGame game, boolean introOnly) {
         this.game = game;
+        this.assets = game.getAssets();
+        this.prefs = game.getPrefs();
         this.introOnly = introOnly;
 
-        sound = new SoundController(!AssetLoader.getMuteStatus());
+        sound = new SoundController(assets, prefs.isSoundEnabled());
         sound.startLittleFaith();
 
         cam = new OrthographicCamera();
@@ -88,7 +86,7 @@ public class IntroScreen implements Screen {
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
 
         setupSprites();
-        setupTween();
+        setupTimeline();
 
         storyPart = true;
     }
@@ -100,28 +98,28 @@ public class IntroScreen implements Screen {
     }
 
     private void setupSprites() {
-        farmSprite = new Sprite(AssetLoader.farm);
+        farmSprite = new Sprite(assets.farm);
         farmSprite.setColor(1, 1, 1, 0);
 
-        rainbowSprite = new Sprite(AssetLoader.rainbow);
+        rainbowSprite = new Sprite(assets.rainbow);
         rainbowSprite.setColor(1, 1, 1, 0);
 
-        japanSprite = new Sprite(AssetLoader.japan);
+        japanSprite = new Sprite(assets.japan);
         japanSprite.setColor(1, 1, 1, 0);
 
-        lorenzoSprite = new Sprite(AssetLoader.lorenzo);
+        lorenzoSprite = new Sprite(assets.lorenzo);
         lorenzoSprite.setColor(1, 1, 1, 0);
 
-        cplatformSprite1 = new Sprite(AssetLoader.cplatform);
+        cplatformSprite1 = new Sprite(assets.cplatform);
         cplatformSprite1.setColor(1, 1, 1, 0);
 
-        cplatformSprite2 = new Sprite(AssetLoader.cplatform);
+        cplatformSprite2 = new Sprite(assets.cplatform);
         cplatformSprite2.setColor(1, 1, 1, 0);
 
-        unhealthy = new Sprite(AssetLoader.burger);
+        unhealthy = new Sprite(assets.burger);
         unhealthy.setColor(1, 1, 1, 0);
 
-        healthy = new Sprite(AssetLoader.broccoli);
+        healthy = new Sprite(assets.broccoli);
         healthy.setColor(1, 1, 1, 0);
 
         float farmScale = GAME_WIDTH / farmSprite.getWidth();
@@ -134,7 +132,7 @@ public class IntroScreen implements Screen {
         japanSprite.setBounds(0, GAME_HEIGHT - (japanSprite.getHeight() * japanScale), japanSprite.getWidth() * japanScale, japanSprite.getHeight() * japanScale);
 
         lorenzoSprite.setBounds(15, GAME_HEIGHT - 180, 95, 125);
-        lorenzoFlyAnim = AssetLoader.lorenzoFlyAnim;
+        lorenzoFlyAnim = assets.lorenzoFlyAnim;
 
         cplatformSprite1.setBounds(100, GAME_HEIGHT * 0.66f, 175, 31);
         cplatformSprite2.setBounds(575, GAME_HEIGHT * 0.66f, 175, 31);
@@ -142,189 +140,170 @@ public class IntroScreen implements Screen {
         unhealthy.setBounds(150, GAME_HEIGHT * 0.66f - 75, 75, 75);
         healthy.setBounds(625, GAME_HEIGHT * 0.66f - 75, 75, 75);
 
-        fontBox = AssetLoader.fontUpheavalRed;
+        fontBox = assets.fontUpheavalRed;
         fontBox.setColor(1, 1, 1, 0);
         fontBox.getData().setScale(1.5f);
         currentTxt = TX1;
     }
 
-    private void setupTween() {
-        Tween.registerAccessor(Sprite.class, new SpriteAccessor());
-        Tween.registerAccessor(BitmapFont.class, new BitmapFontAccessor());
-        manager = new TweenManager();
+    private void setupTimeline() {
+        timeline = new TweenTimeline()
+                .parallel(
+                        TweenTimeline.fadeSprite(farmSprite, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(rainbowSprite, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(lorenzoSprite, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeFont(fontBox, 1f, 2f, Interpolation.sineIn)
+                )
+                .delay(10f)
+                .call(new Runnable() {
+                    @Override
+                    public void run() {
+                        currentTxt = TX2;
+                    }
+                })
+                .delay(5f)
+                .call(new Runnable() {
+                    @Override
+                    public void run() {
+                        currentTxt = TX3;
+                    }
+                })
+                .delay(10f)
+                .call(new Runnable() {
+                    @Override
+                    public void run() {
+                        currentTxt = TX4;
+                    }
+                })
+                .delay(8f)
+                .parallel(
+                        TweenTimeline.callStep(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentTxt = TX5;
+                                flying = true;
+                            }
+                        }),
+                        TweenTimeline.moveSpriteX(lorenzoSprite, 300f, 3f, Interpolation.linear),
+                        TweenTimeline.moveSpriteY(lorenzoSprite, GAME_HEIGHT - 500f, 3f, Interpolation.linear)
+                )
+                .delay(5f)
+                .call(new Runnable() {
+                    @Override
+                    public void run() {
+                        currentTxt = TX6;
+                        flying = true;
+                    }
+                })
+                .delay(5f)
+                .parallel(
+                        TweenTimeline.fadeSprite(farmSprite, 0f, 0.5f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(rainbowSprite, 0f, 0.5f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(lorenzoSprite, 0f, 0.1f, Interpolation.sineIn),
+                        TweenTimeline.fadeFont(fontBox, 1f, 1f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(japanSprite, 1f, 2f, Interpolation.sine),
+                        TweenTimeline.callStep(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentTxt = TX7;
+                                flying = false;
+                            }
+                        })
+                )
+                .delay(5f)
+                .add(TweenTimeline.fadeSprite(japanSprite, 0f, 2f, Interpolation.sine))
+                .parallel(
+                        TweenTimeline.callStep(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentTxt = TX8;
+                                storyPart = false;
+                                flying = false;
+                                lorenzoSprite.setBounds(150, (GAME_HEIGHT * 0.66f) - 120, 95, 125);
+                            }
+                        }),
+                        TweenTimeline.fadeSprite(cplatformSprite1, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(cplatformSprite2, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(lorenzoSprite, 1f, 2f, Interpolation.sineIn)
+                )
+                .delay(5f)
+                .parallel(
+                        TweenTimeline.callStep(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentTxt = TX9;
+                                storyPart = false;
+                                flying = false;
+                            }
+                        }),
+                        TweenTimeline.moveSpriteX(lorenzoSprite, 400f, 3f, Interpolation.linear),
+                        TweenTimeline.moveSpriteY(lorenzoSprite, (GAME_HEIGHT * 0.66f) - 120 - 100, 3f, Interpolation.linear)
+                )
+                .parallel(
+                        TweenTimeline.callStep(new Runnable() {
+                            @Override
+                            public void run() {
+                                storyPart = false;
+                                flying = true;
+                            }
+                        }),
+                        TweenTimeline.moveSpriteX(lorenzoSprite, 1000f, 3f, Interpolation.linear),
+                        TweenTimeline.moveSpriteY(lorenzoSprite, (GAME_HEIGHT * 0.66f) - 120 - 200 - 125, 3f, Interpolation.linear)
+                )
+                .call(new Runnable() {
+                    @Override
+                    public void run() {
+                        currentTxt = TX10;
+                        storyPart = false;
+                        flying = false;
+                    }
+                })
+                .delay(10f)
+                .parallel(
+                        TweenTimeline.callStep(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentTxt = TX11;
+                                storyPart = false;
+                                flying = false;
+                            }
+                        }),
+                        TweenTimeline.fadeSprite(healthy, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(unhealthy, 1f, 2f, Interpolation.sineIn)
+                )
+                .delay(12f)
+                .parallel(
+                        TweenTimeline.callStep(new Runnable() {
+                            @Override
+                            public void run() {
+                                currentTxt = TX12;
+                                storyPart = false;
+                                flying = false;
+                            }
+                        }),
+                        TweenTimeline.fadeSprite(healthy, 0f, 0.5f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(unhealthy, 0f, 0.5f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(cplatformSprite1, 0f, 1f, Interpolation.sineIn),
+                        TweenTimeline.fadeSprite(cplatformSprite2, 0f, 1f, Interpolation.sineIn)
+                )
+                .delay(3f)
+                .call(new Runnable() {
+                    @Override
+                    public void run() {
+                        prefs.setIntroPlayed(true);
+                        finishIntro();
+                    }
+                });
+    }
 
-        TweenCallback cb1 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX2;
-            }
-        };
-        TweenCallback cb2 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX3;
-            }
-        };
-        TweenCallback cb3 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX4;
-            }
-        };
-        TweenCallback cb4 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX5;
-                flying = true;
-            }
-        };
-        TweenCallback cb5 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX6;
-                flying = true;
-            }
-        };
-        TweenCallback cb6 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX7;
-                flying = false;
-            }
-        };
-        TweenCallback cb7 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX8;
-                storyPart = false;
-                flying = false;
-                lorenzoSprite.setBounds(150, (GAME_HEIGHT * 0.66f) - 120, 95, 125);
-            }
-        };
-        TweenCallback cb8 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX9;
-                storyPart = false;
-                flying = false;
-            }
-        };
-        TweenCallback cb9 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                storyPart = false;
-                flying = true;
-            }
-        };
-        TweenCallback c10 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX10;
-                storyPart = false;
-                flying = false;
-            }
-        };
-        TweenCallback c11 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX11;
-                storyPart = false;
-                flying = false;
-            }
-        };
-        TweenCallback c12 = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                currentTxt = TX12;
-                storyPart = false;
-                flying = false;
-            }
-        };
-        TweenCallback cbFinal = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                AssetLoader.setIntroPlayedStatus(true);
-                sound.stopLittleFaith();
-                fontBox.getData().setScale(1f);
-
-                if (!introOnly) {
-                    game.setScreen(new GameScreen(game));
-                } else {
-                    game.setScreen(new MenuScreen(game));
-                }
-            }
-        };
-
-        Timeline.createSequence()
-                .beginParallel()
-                .push(Tween.to(farmSprite, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(rainbowSprite, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(fontBox, BitmapFontAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .end()
-                .pushPause(10f)
-                .push(Tween.call(cb1))
-                .pushPause(5f)
-                .push(Tween.call(cb2))
-                .pushPause(10f)
-                .push(Tween.call(cb3))
-                .pushPause(8f)
-                .beginParallel()
-                .push(Tween.call(cb4))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.XPOS, 3f).target(300))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.YPOS, 3f).target(GAME_HEIGHT - 500))
-                .end()
-                .pushPause(5f)
-                .push(Tween.call(cb5))
-                .pushPause(5f)
-                .beginParallel()
-                .push(Tween.to(farmSprite, SpriteAccessor.ALPHA, 0.5f).target(0).ease(TweenEquations.easeInSine))
-                .push(Tween.to(rainbowSprite, SpriteAccessor.ALPHA, 0.5f).target(0).ease(TweenEquations.easeInSine))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.ALPHA, 0.1f).target(0).ease(TweenEquations.easeInSine))
-                .push(Tween.to(fontBox, BitmapFontAccessor.ALPHA, 1f).target(0).ease(TweenEquations.easeInSine))
-                .push(Tween.to(fontBox, BitmapFontAccessor.ALPHA, 1f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(japanSprite, SpriteAccessor.ALPHA, 2f).target(1f).ease(TweenEquations.easeInOutSine))
-                .push(Tween.call(cb6))
-                .end()
-                .pushPause(5f)
-                .beginParallel()
-                .push(Tween.to(japanSprite, SpriteAccessor.ALPHA, 2f).target(0f).ease(TweenEquations.easeInOutSine))
-                .end()
-                .beginParallel()
-                .push(Tween.call(cb7))
-                .push(Tween.to(cplatformSprite1, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(cplatformSprite2, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .end()
-                .pushPause(5f)
-                .beginParallel()
-                .push(Tween.call(cb8))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.XPOS, 3f).target(400))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.YPOS, 3f).target((GAME_HEIGHT * 0.66f) - 120 - 100))
-                .end()
-                .beginParallel()
-                .push(Tween.call(cb9))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.XPOS, 3f).target(1000))
-                .push(Tween.to(lorenzoSprite, SpriteAccessor.YPOS, 3f).target((GAME_HEIGHT * 0.66f) - 120 - 200 - 125))
-                .end()
-                .push(Tween.call(c10))
-                .pushPause(10f)
-                .beginParallel()
-                .push(Tween.call(c11))
-                .push(Tween.to(healthy, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(unhealthy, SpriteAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .end()
-                .pushPause(12f)
-                .beginParallel()
-                .push(Tween.call(c12))
-                .push(Tween.to(healthy, SpriteAccessor.ALPHA, 0.5f).target(0).ease(TweenEquations.easeInSine))
-                .push(Tween.to(unhealthy, SpriteAccessor.ALPHA, 0.5f).target(0).ease(TweenEquations.easeInSine))
-                .push(Tween.to(cplatformSprite1, SpriteAccessor.ALPHA, 1f).target(0).ease(TweenEquations.easeInSine))
-                .push(Tween.to(cplatformSprite2, SpriteAccessor.ALPHA, 1f).target(0).ease(TweenEquations.easeInSine))
-                .end()
-                .pushPause(3f)
-                .push(Tween.call(cbFinal))
-                .start(manager);
+    private void finishIntro() {
+        sound.stopLittleFaith();
+        fontBox.getData().setScale(1f);
+        if (!introOnly) {
+            game.setScreen(new GameScreen(game));
+        } else {
+            game.setScreen(new MenuScreen(game));
+        }
     }
 
     @Override
@@ -334,9 +313,9 @@ public class IntroScreen implements Screen {
     }
 
     public void render(float delta, float runTime) {
-        manager.update(delta);
+        timeline.update(delta);
         Gdx.gl.glClearColor(1, 1, 1, 1);
-        Gdx.gl.glClear(GL30.GL_COLOR_BUFFER_BIT);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
         viewport.apply();
         cam.update();
@@ -373,13 +352,7 @@ public class IntroScreen implements Screen {
     }
 
     public void skipIntro() {
-        sound.stopLittleFaith();
-        fontBox.getData().setScale(1f);
-        if (!introOnly) {
-            game.setScreen(new GameScreen(game));
-        } else {
-            game.setScreen(new MenuScreen(game));
-        }
+        finishIntro();
     }
 
     public void returnToMenu() {

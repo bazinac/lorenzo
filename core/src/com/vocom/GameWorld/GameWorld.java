@@ -5,22 +5,23 @@ import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Food.Kind;
 import com.vocom.GameObjects.Lorenzo;
 import com.vocom.GameObjects.ScrollHandler;
-import com.vocom.Helpers.AssetLoader;
+import com.vocom.Helpers.GameAudio;
+import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.SoundController;
 import com.vocom.Lorenzo.LorenzoGame;
 import com.vocom.Screens.MenuScreen;
 
 public class GameWorld {
 
-    private Lorenzo lorenzo;
-    private ScrollHandler scroller;
+    private final Lorenzo lorenzo;
+    private final ScrollHandler scroller;
     private GameState currentState;
-    private LorenzoGame game;
+    private final GameAudio sound;
+    private final GamePrefs prefs;
+    private final Runnable onReturnToMenu;
 
     public int gameWidth;
     public int gameHeight;
-
-    private SoundController sound;
 
     private boolean specialTriggered = false;
     private String specialBgColor;
@@ -38,12 +39,28 @@ public class GameWorld {
     public static final int MAX_LEVEL = 15;
     public static final int LEVEL_SPEED_INCREMENT = 10;
 
-    public GameWorld(int gameWidth, int gameHeight, LorenzoGame g) {
+    public GameWorld(int gameWidth, int gameHeight, final LorenzoGame game) {
+        this(
+                gameWidth,
+                gameHeight,
+                new SoundController(game.getAssets(), game.getPrefs().isSoundEnabled()),
+                game.getPrefs(),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        game.setScreen(new MenuScreen(game));
+                    }
+                }
+        );
+    }
+
+    public GameWorld(int gameWidth, int gameHeight, GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu) {
         this.gameHeight = gameHeight;
         this.gameWidth = gameWidth;
-        this.game = g;
+        this.sound = sound;
+        this.prefs = prefs;
+        this.onReturnToMenu = onReturnToMenu;
 
-        sound = new SoundController(!AssetLoader.getMuteStatus());
         sound.startBalticLevity();
 
         scroller = new ScrollHandler(this);
@@ -99,9 +116,9 @@ public class GameWorld {
                 sound.playDeathSound();
                 currentState = GameState.GAMEOVER;
 
-                AssetLoader.setLastScore(score);
-                if (score > AssetLoader.getHighScore()) {
-                    AssetLoader.setHighScore(score);
+                prefs.setLastScore(score);
+                if (score > prefs.getHighScore()) {
+                    prefs.setHighScore(score);
                     currentState = GameState.HIGHSCORE;
                 }
             }
@@ -201,7 +218,9 @@ public class GameWorld {
         sound.stopBalticLevity();
         sound.stopBeerMusic();
         sound.stopAmanitaMusic();
-        game.setScreen(new MenuScreen(game));
+        if (onReturnToMenu != null) {
+            onReturnToMenu.run();
+        }
     }
 
     public Lorenzo getLorenzo() {

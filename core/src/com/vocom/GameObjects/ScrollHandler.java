@@ -218,6 +218,11 @@ public class ScrollHandler {
     	food5.setSpecialsAllowed(order);
     	food6.setSpecialsAllowed(order);
     }
+
+    public void triggerSpecialCooldown() {
+        setSpecialStatus(false);
+        specialCooldownTimer = SPECIAL_COOLDOWN;
+    }
     
     public void onRestart() {
     	scrollSpeed = BASE_SCROLL_SPEED;

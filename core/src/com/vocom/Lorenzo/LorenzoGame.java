@@ -3,15 +3,28 @@ package com.vocom.Lorenzo;
 import com.badlogic.gdx.Game;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Screen;
-import com.vocom.Helpers.AssetLoader;
+import com.vocom.Helpers.GameAssets;
+import com.vocom.Helpers.GamePrefs;
 import com.vocom.Screens.SplashScreen;
 
 public class LorenzoGame extends Game {
 
+    private GameAssets assets;
+    private GamePrefs prefs;
+
     @Override
     public void create() {
-        AssetLoader.load();
+        assets = new GameAssets();
+        prefs = GamePrefs.loadDefault();
         setScreen(new SplashScreen(this));
+    }
+
+    public GameAssets getAssets() {
+        return assets;
+    }
+
+    public GamePrefs getPrefs() {
+        return prefs;
     }
 
     @Override
@@ -35,7 +48,9 @@ public class LorenzoGame extends Game {
             current.dispose();
         }
         super.dispose();
-        AssetLoader.dispose();
+        if (assets != null) {
+            assets.dispose();
+        }
     }
 
 }

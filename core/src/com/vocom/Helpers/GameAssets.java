@@ -1,0 +1,251 @@
+package com.vocom.Helpers;
+
+import java.util.EnumMap;
+import java.util.Map;
+
+import com.badlogic.gdx.assets.AssetManager;
+import com.badlogic.gdx.assets.loaders.BitmapFontLoader;
+import com.badlogic.gdx.audio.Music;
+import com.badlogic.gdx.audio.Sound;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.Texture.TextureFilter;
+import com.badlogic.gdx.graphics.g2d.Animation;
+import com.badlogic.gdx.graphics.g2d.Animation.PlayMode;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.utils.Disposable;
+import com.vocom.GameObjects.Food;
+
+public class GameAssets implements Disposable {
+
+    public static final String BUILD_VERSION = "6.0";
+
+    private static final String TEX_VOCOM_LOGO = "data/vocomLogo.png";
+    private static final String TEX_BAZINAC_LOGO = "data/bazinacLogo.png";
+    private static final String TEX_GAME_LOGO = "data/gameLogo.png";
+    private static final String TEX_LORENZO = "data/tex_lorenzo.png";
+    private static final String TEX_LARD = "data/lard.png";
+    private static final String TEX_COIN = "data/coin.png";
+    private static final String TEX_FARM = "data/tex_farm.png";
+    private static final String TEX_RAINBOW = "data/tex_rainbow.jpg";
+    private static final String TEX_JAPAN = "data/tex_japan.jpg";
+    private static final String TEX_BG = "data/tex_bg.png";
+    private static final String TEX_PLATFORM = "data/tex_platform.png";
+    private static final String TEX_BUTTON = "data/tex_button.png";
+    private static final String TEX_BUTTON_SML = "data/tex_button_sml.png";
+    private static final String TEX_BONUSES = "data/tex_bonuses.png";
+    private static final String TEX_MALUSES = "data/tex_maluses.png";
+    private static final String TEX_NEUTRALS = "data/tex_neutrals.png";
+    private static final String TEX_SPECIALS = "data/tex_specials.png";
+
+    private static final String MUS_LITTLE_FAITH = "data/a_little_faith.mp3";
+    private static final String MUS_BALTIC_LEVITY = "data/baltic_levity.mp3";
+    private static final String MUS_AMANITA = "data/pigfair.mp3";
+    private static final String MUS_BEER = "data/drunken.mp3";
+
+    private static final String SFX_DEATH = "data/death.wav";
+    private static final String SFX_FLY = "data/fly.wav";
+    private static final String SFX_BONUS = "data/bonus.wav";
+    private static final String SFX_MALUS = "data/malus.wav";
+
+    private static final String FNT_UPHEAVAL = "data/upheaval.fnt";
+    private static final String FNT_UPHEAVAL_GRAY = "data/upheaval2.fnt";
+    private static final String FNT_UPHEAVAL_RED = "data/upheavalRed.fnt";
+    private static final String FNT_UPHEAVAL_GREEN = "data/upheavalGreen.fnt";
+
+    private final AssetManager manager = new AssetManager();
+    private final Map<Food.Kind, TextureRegion> foodRegions = new EnumMap<Food.Kind, TextureRegion>(Food.Kind.class);
+
+    public final TextureRegion vocomLogo, bazinacLogo, gameLogo;
+    public final TextureRegion lorenzo, lorenzoRunFront, lorenzoRunBack, lorenzoFly1, lorenzoFly2;
+    public final TextureRegion farm, rainbow, japan, bg, cplatform;
+    public final TextureRegion lardEmpty, lardFull, scoreCoin;
+    public final TextureRegion buttonUp, buttonDown, buttonSmallUp, buttonSmallDown;
+    public final TextureRegion burger, broccoli;
+
+    public final Animation<TextureRegion> lorenzoRunAnim, lorenzoFlyAnim;
+
+    public final Sound death, flight, bonus, malus;
+    public final Music balticLevity, littleFaith, amanitaMusic, beerMusic;
+
+    public final BitmapFont fontUpheaval, fontUpheavalGray, fontUpheavalRed, fontUpheavalGreen;
+
+    public GameAssets() {
+        loadAll();
+
+        Texture vocomLogoTex = manager.get(TEX_VOCOM_LOGO, Texture.class);
+        vocomLogoTex.setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        vocomLogo = new TextureRegion(vocomLogoTex, 0, 0, 442, 389);
+
+        Texture bazinacLogoTex = manager.get(TEX_BAZINAC_LOGO, Texture.class);
+        bazinacLogoTex.setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        bazinacLogo = new TextureRegion(bazinacLogoTex, 0, 0, 442, 389);
+
+        Texture gameLogoTex = manager.get(TEX_GAME_LOGO, Texture.class);
+        gameLogoTex.setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        gameLogo = flippedRegion(gameLogoTex, 0, 0, 672, 504);
+
+        Texture lorenzoTex = manager.get(TEX_LORENZO, Texture.class);
+        lorenzo = flippedRegion(lorenzoTex, 0, 0, 96, 124);
+        lorenzoRunFront = flippedRegion(lorenzoTex, 96, 0, 96, 124);
+        lorenzoRunBack = flippedRegion(lorenzoTex, 192, 0, 96, 124);
+        lorenzoFly1 = flippedRegion(lorenzoTex, 288, 0, 96, 124);
+        lorenzoFly2 = flippedRegion(lorenzoTex, 384, 0, 96, 124);
+
+        Texture lardTex = manager.get(TEX_LARD, Texture.class);
+        lardEmpty = flippedRegion(lardTex, 0, 0, 74, 120);
+        lardFull = flippedRegion(lardTex, 74, 0, 74, 120);
+
+        Texture coinTex = manager.get(TEX_COIN, Texture.class);
+        scoreCoin = flippedRegion(coinTex, 0, 0, 60, 60);
+
+        Texture farmTex = manager.get(TEX_FARM, Texture.class);
+        farm = flippedRegion(farmTex, 0, 0, farmTex.getWidth(), farmTex.getHeight());
+
+        Texture rainbowTex = manager.get(TEX_RAINBOW, Texture.class);
+        rainbow = flippedRegion(rainbowTex, 0, 0, rainbowTex.getWidth(), rainbowTex.getHeight());
+
+        Texture japanTex = manager.get(TEX_JAPAN, Texture.class);
+        japan = flippedRegion(japanTex, 0, 0, japanTex.getWidth(), japanTex.getHeight());
+
+        Texture bgTex = manager.get(TEX_BG, Texture.class);
+        bg = flippedRegion(bgTex, 0, 0, bgTex.getWidth(), bgTex.getHeight());
+
+        Texture platformTex = manager.get(TEX_PLATFORM, Texture.class);
+        cplatform = flippedRegion(platformTex, 0, 0, platformTex.getWidth(), platformTex.getHeight());
+
+        Texture buttonTex = manager.get(TEX_BUTTON, Texture.class);
+        buttonTex.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
+        buttonUp = flippedRegion(buttonTex, 0, 0, 246, 50);
+        buttonDown = flippedRegion(buttonTex, 0, 50, 246, 50);
+
+        Texture buttonSmallTex = manager.get(TEX_BUTTON_SML, Texture.class);
+        buttonSmallTex.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
+        buttonSmallUp = flippedRegion(buttonSmallTex, 0, 0, 80, 24);
+        buttonSmallDown = flippedRegion(buttonSmallTex, 0, 25, 80, 24);
+
+        Texture bonusesTex = manager.get(TEX_BONUSES, Texture.class);
+        putFood(Food.Kind.BEEF, bonusesTex, 0, 0);
+        burger = putFood(Food.Kind.BURGER, bonusesTex, 75, 0);
+        putFood(Food.Kind.CAKE, bonusesTex, 150, 0);
+        putFood(Food.Kind.FRIES, bonusesTex, 225, 0);
+        putFood(Food.Kind.GUMMI, bonusesTex, 300, 0);
+        putFood(Food.Kind.CHICKEN, bonusesTex, 0, 75);
+        putFood(Food.Kind.CHOCO, bonusesTex, 75, 75);
+        putFood(Food.Kind.PIZZA, bonusesTex, 150, 75);
+        putFood(Food.Kind.SALAMI, bonusesTex, 225, 75);
+        putFood(Food.Kind.WURST, bonusesTex, 300, 75);
+
+        Texture malusesTex = manager.get(TEX_MALUSES, Texture.class);
+        putFood(Food.Kind.APPLE, malusesTex, 0, 0);
+        broccoli = putFood(Food.Kind.BROCCOLI, malusesTex, 75, 0);
+        putFood(Food.Kind.CABBAGE, malusesTex, 150, 0);
+        putFood(Food.Kind.CARROT, malusesTex, 225, 0);
+        putFood(Food.Kind.GARLIC, malusesTex, 300, 0);
+        putFood(Food.Kind.ONION, malusesTex, 0, 75);
+        putFood(Food.Kind.ORANGE, malusesTex, 75, 75);
+        putFood(Food.Kind.PEAR, malusesTex, 150, 75);
+        putFood(Food.Kind.RADDISH, malusesTex, 225, 75);
+        putFood(Food.Kind.TOMATO, malusesTex, 300, 75);
+
+        Texture neutralsTex = manager.get(TEX_NEUTRALS, Texture.class);
+        putFood(Food.Kind.ALMOND, neutralsTex, 0, 0);
+        putFood(Food.Kind.BOLETUS, neutralsTex, 75, 0);
+        putFood(Food.Kind.BREAD, neutralsTex, 150, 0);
+        putFood(Food.Kind.EGGS, neutralsTex, 225, 0);
+        putFood(Food.Kind.CHEESE, neutralsTex, 300, 0);
+        putFood(Food.Kind.FISH, neutralsTex, 0, 75);
+        putFood(Food.Kind.POTATO, neutralsTex, 75, 75);
+        putFood(Food.Kind.RICE, neutralsTex, 150, 75);
+        putFood(Food.Kind.SPAGHETTI, neutralsTex, 225, 75);
+        putFood(Food.Kind.SUSHI, neutralsTex, 300, 75);
+
+        Texture specialsTex = manager.get(TEX_SPECIALS, Texture.class);
+        putFood(Food.Kind.AMANITA, specialsTex, 0, 0);
+        putFood(Food.Kind.BEER, specialsTex, 75, 0);
+
+        TextureRegion[] lorenzoRun = { lorenzoRunFront, lorenzo, lorenzoRunBack };
+        lorenzoRunAnim = new Animation<TextureRegion>(0.06f, lorenzoRun);
+        lorenzoRunAnim.setPlayMode(PlayMode.LOOP_PINGPONG);
+
+        TextureRegion[] lorenzoFly = { lorenzo, lorenzoFly1, lorenzoFly2 };
+        lorenzoFlyAnim = new Animation<TextureRegion>(0.06f, lorenzoFly);
+        lorenzoFlyAnim.setPlayMode(PlayMode.LOOP_PINGPONG);
+
+        littleFaith = manager.get(MUS_LITTLE_FAITH, Music.class);
+        balticLevity = manager.get(MUS_BALTIC_LEVITY, Music.class);
+        amanitaMusic = manager.get(MUS_AMANITA, Music.class);
+        beerMusic = manager.get(MUS_BEER, Music.class);
+
+        death = manager.get(SFX_DEATH, Sound.class);
+        flight = manager.get(SFX_FLY, Sound.class);
+        bonus = manager.get(SFX_BONUS, Sound.class);
+        malus = manager.get(SFX_MALUS, Sound.class);
+
+        fontUpheaval = manager.get(FNT_UPHEAVAL, BitmapFont.class);
+        fontUpheavalGray = manager.get(FNT_UPHEAVAL_GRAY, BitmapFont.class);
+        fontUpheavalRed = manager.get(FNT_UPHEAVAL_RED, BitmapFont.class);
+        fontUpheavalGreen = manager.get(FNT_UPHEAVAL_GREEN, BitmapFont.class);
+    }
+
+    private void loadAll() {
+        manager.load(TEX_VOCOM_LOGO, Texture.class);
+        manager.load(TEX_BAZINAC_LOGO, Texture.class);
+        manager.load(TEX_GAME_LOGO, Texture.class);
+        manager.load(TEX_LORENZO, Texture.class);
+        manager.load(TEX_LARD, Texture.class);
+        manager.load(TEX_COIN, Texture.class);
+        manager.load(TEX_FARM, Texture.class);
+        manager.load(TEX_RAINBOW, Texture.class);
+        manager.load(TEX_JAPAN, Texture.class);
+        manager.load(TEX_BG, Texture.class);
+        manager.load(TEX_PLATFORM, Texture.class);
+        manager.load(TEX_BUTTON, Texture.class);
+        manager.load(TEX_BUTTON_SML, Texture.class);
+        manager.load(TEX_BONUSES, Texture.class);
+        manager.load(TEX_MALUSES, Texture.class);
+        manager.load(TEX_NEUTRALS, Texture.class);
+        manager.load(TEX_SPECIALS, Texture.class);
+
+        manager.load(MUS_LITTLE_FAITH, Music.class);
+        manager.load(MUS_BALTIC_LEVITY, Music.class);
+        manager.load(MUS_AMANITA, Music.class);
+        manager.load(MUS_BEER, Music.class);
+
+        manager.load(SFX_DEATH, Sound.class);
+        manager.load(SFX_FLY, Sound.class);
+        manager.load(SFX_BONUS, Sound.class);
+        manager.load(SFX_MALUS, Sound.class);
+
+        BitmapFontLoader.BitmapFontParameter flippedParam = new BitmapFontLoader.BitmapFontParameter();
+        flippedParam.flip = true;
+        manager.load(FNT_UPHEAVAL, BitmapFont.class, flippedParam);
+        manager.load(FNT_UPHEAVAL_GRAY, BitmapFont.class, flippedParam);
+        manager.load(FNT_UPHEAVAL_RED, BitmapFont.class, flippedParam);
+        manager.load(FNT_UPHEAVAL_GREEN, BitmapFont.class, flippedParam);
+
+        manager.finishLoading();
+    }
+
+    private TextureRegion flippedRegion(Texture texture, int x, int y, int width, int height) {
+        TextureRegion region = new TextureRegion(texture, x, y, width, height);
+        region.flip(false, true);
+        return region;
+    }
+
+    private TextureRegion putFood(Food.Kind kind, Texture texture, int x, int y) {
+        TextureRegion region = flippedRegion(texture, x, y, 75, 75);
+        foodRegions.put(kind, region);
+        return region;
+    }
+
+    public TextureRegion getFoodRegion(Food.Kind kind) {
+        return foodRegions.get(kind);
+    }
+
+    @Override
+    public void dispose() {
+        manager.dispose();
+    }
+
+}

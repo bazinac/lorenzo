@@ -1,87 +1,105 @@
 package com.vocom.Helpers;
 
-public class SoundController {
-	private boolean muted; 
-	
-	public SoundController(boolean muted) {
-		this.muted = muted;        
-	}
-	
-	public void startBalticLevity() {
-		if (!muted){
-		AssetLoader.balticLevity.setLooping(true);
-		AssetLoader.balticLevity.play();	
-		}	
-	}
-	
-	public void stopBalticLevity() {
-		if (!muted){
-		AssetLoader.balticLevity.setLooping(false);
-		AssetLoader.balticLevity.stop();	
-		}
-	}
-	
-	public void startLittleFaith() {
-		if (!muted){
-			AssetLoader.littleFaith.play();	
-		}	
-	}
-	
-	public void stopLittleFaith() {
-		if (!muted){
-			if (AssetLoader.littleFaith.isPlaying()) AssetLoader.littleFaith.stop();
-		}
-	}
-	
-	public void playBeerMusic() {
-		if (!muted){
-			if (AssetLoader.balticLevity.isPlaying()) stopBalticLevity();
-			AssetLoader.beerMusic.play();	
-		}	
-	}
-	
-	public void stopBeerMusic() {
-		if (!muted){
-			if (AssetLoader.beerMusic.isPlaying()) AssetLoader.beerMusic.stop();
-		}
-	}
-	
-	
-	public void playAmanitaMusic() {
-		if (!muted){
-			if (AssetLoader.balticLevity.isPlaying()) stopBalticLevity();
-			AssetLoader.amanitaMusic.play();	
-		}	
-	}
-	public void stopAmanitaMusic() {
-		if (!muted){
-			if (AssetLoader.amanitaMusic.isPlaying()) AssetLoader.amanitaMusic.stop();;
-		}
-	}
-	
-	public void playFlySound() {
-		if (!muted){			
-			AssetLoader.flight.play();	
-		}
-	}
-		
+public class SoundController implements GameAudio {
 
-	public void playDeathSound() {
-		if (!muted){			
-			AssetLoader.death.play();	
-		}
-	}
-	
-	public void playBonusSound() {
-		if (!muted){			
-			AssetLoader.bonus.play();	
-		}	
-	}
-	
-	public void playMalusSound() {
-		if (!muted){			
-			AssetLoader.malus.play();	
-		}
-	}	
+    private final GameAssets assets;
+    private final boolean soundEnabled;
+
+    public SoundController(GameAssets assets, boolean soundEnabled) {
+        this.assets = assets;
+        this.soundEnabled = soundEnabled;
+    }
+
+    @Override
+    public void startBalticLevity() {
+        if (soundEnabled) {
+            assets.balticLevity.setLooping(true);
+            assets.balticLevity.play();
+        }
+    }
+
+    @Override
+    public void stopBalticLevity() {
+        if (soundEnabled) {
+            assets.balticLevity.setLooping(false);
+            assets.balticLevity.stop();
+        }
+    }
+
+    @Override
+    public void startLittleFaith() {
+        if (soundEnabled) {
+            assets.littleFaith.play();
+        }
+    }
+
+    @Override
+    public void stopLittleFaith() {
+        if (soundEnabled && assets.littleFaith.isPlaying()) {
+            assets.littleFaith.stop();
+        }
+    }
+
+    @Override
+    public void playBeerMusic() {
+        if (soundEnabled) {
+            if (assets.balticLevity.isPlaying()) {
+                stopBalticLevity();
+            }
+            assets.beerMusic.play();
+        }
+    }
+
+    @Override
+    public void stopBeerMusic() {
+        if (soundEnabled && assets.beerMusic.isPlaying()) {
+            assets.beerMusic.stop();
+        }
+    }
+
+    @Override
+    public void playAmanitaMusic() {
+        if (soundEnabled) {
+            if (assets.balticLevity.isPlaying()) {
+                stopBalticLevity();
+            }
+            assets.amanitaMusic.play();
+        }
+    }
+
+    @Override
+    public void stopAmanitaMusic() {
+        if (soundEnabled && assets.amanitaMusic.isPlaying()) {
+            assets.amanitaMusic.stop();
+        }
+    }
+
+    @Override
+    public void playFlySound() {
+        if (soundEnabled) {
+            assets.flight.play();
+        }
+    }
+
+    @Override
+    public void playDeathSound() {
+        if (soundEnabled) {
+            assets.death.play();
+        }
+    }
+
+    @Override
+    public void playBonusSound() {
+        if (soundEnabled) {
+            assets.bonus.play();
+        }
+    }
+
+    @Override
+    public void playMalusSound() {
+        if (soundEnabled) {
+            assets.malus.play();
+        }
+    }
 
 }

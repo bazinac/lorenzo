@@ -10,5 +10,3 @@
 
 -keep class com.badlogic.gdx.controllers.android.AndroidControllers { *; }
 -keepclassmembers class com.badlogic.gdx.backends.android.** { *; }
--keep class aurelienribon.tweenengine.** { *; }
--keep class com.vocom.TweenAccessors.** { *; }

@@ -1,43 +1,37 @@
 package com.vocom.Screens;
 
-import aurelienribon.tweenengine.BaseTween;
-import aurelienribon.tweenengine.Timeline;
-import aurelienribon.tweenengine.Tween;
-import aurelienribon.tweenengine.TweenCallback;
-import aurelienribon.tweenengine.TweenEquations;
-import aurelienribon.tweenengine.TweenManager;
-
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.Color;
-import com.badlogic.gdx.graphics.GL30;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer.ShapeType;
+import com.badlogic.gdx.math.Interpolation;
 import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
-import com.vocom.Helpers.AssetLoader;
+import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.InputHandler;
+import com.vocom.Helpers.TweenTimeline;
 import com.vocom.Lorenzo.LorenzoGame;
-import com.vocom.TweenAccessors.BitmapFontAccessor;
 
 public class CreditsScreen implements Screen {
 
     private static final float GAME_WIDTH = 960f;
     private static final float GAME_HEIGHT = 720f;
 
-    private LorenzoGame game;
-    private TweenManager manager;
+    private final LorenzoGame game;
+    private TweenTimeline timeline;
     private SpriteBatch batcher;
     private ShapeRenderer shapeRenderer;
-    private OrthographicCamera cam;
-    private Viewport viewport;
+    private final OrthographicCamera cam;
+    private final Viewport viewport;
 
-    private BitmapFont fontBox, versionBox, hiscoreBox;
-    private String main, ver, hiscore;
+    private final BitmapFont fontBox, versionBox, hiscoreBox;
+    private final String main, ver, hiscore;
 
     public CreditsScreen(LorenzoGame game) {
         this.game = game;
@@ -50,15 +44,15 @@ public class CreditsScreen implements Screen {
         Gdx.input.setInputProcessor(new InputHandler(this, viewport));
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
 
-        fontBox = AssetLoader.fontUpheavalRed;
+        fontBox = game.getAssets().fontUpheavalRed;
         fontBox.getData().setScale(1f);
         fontBox.setColor(1, 1, 1, 0);
 
-        hiscoreBox = AssetLoader.fontUpheavalGray;
+        hiscoreBox = game.getAssets().fontUpheavalGray;
         hiscoreBox.getData().setScale(1f);
         hiscoreBox.setColor(1, 1, 1, 0);
 
-        versionBox = AssetLoader.fontUpheavalGray;
+        versionBox = game.getAssets().fontUpheavalGray;
         versionBox.getData().setScale(1f);
         versionBox.setColor(1, 1, 1, 0);
 
@@ -67,10 +61,10 @@ public class CreditsScreen implements Screen {
                 + "SPECIAL THANKS TO: \tKilobolt\n\n\n\n\n"
                 + "(c) Vojtech Bazinac, 2014";
 
-        ver = "build: " + AssetLoader.build;
-        hiscore = "highscore: " + AssetLoader.getHighScore();
+        ver = "build: " + GameAssets.BUILD_VERSION;
+        hiscore = "highscore: " + game.getPrefs().getHighScore();
 
-        setupTween();
+        setupTimeline();
     }
 
     @Override
@@ -79,33 +73,27 @@ public class CreditsScreen implements Screen {
         shapeRenderer = new ShapeRenderer();
     }
 
-    private void setupTween() {
-        Tween.registerAccessor(BitmapFont.class, new BitmapFontAccessor());
-        manager = new TweenManager();
-
-        TweenCallback cbFinal = new TweenCallback() {
-            @Override
-            public void onEvent(int type, BaseTween<?> source) {
-                game.setScreen(new MenuScreen(game));
-            }
-        };
-
-        Timeline.createSequence()
-                .beginParallel()
-                .push(Tween.to(fontBox, BitmapFontAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(hiscoreBox, BitmapFontAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .push(Tween.to(versionBox, BitmapFontAccessor.ALPHA, 2f).target(1).ease(TweenEquations.easeInSine))
-                .end()
-                .pushPause(5f)
-                .push(Tween.call(cbFinal))
-                .start(manager);
+    private void setupTimeline() {
+        timeline = new TweenTimeline()
+                .parallel(
+                        TweenTimeline.fadeFont(fontBox, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeFont(hiscoreBox, 1f, 2f, Interpolation.sineIn),
+                        TweenTimeline.fadeFont(versionBox, 1f, 2f, Interpolation.sineIn)
+                )
+                .delay(5f)
+                .call(new Runnable() {
+                    @Override
+                    public void run() {
+                        game.setScreen(new MenuScreen(game));
+                    }
+                });
     }
 
     @Override
     public void render(float delta) {
-        manager.update(delta);
+        timeline.update(delta);
         Gdx.gl.glClearColor(1, 1, 1, 1);
-        Gdx.gl.glClear(GL30.GL_COLOR_BUFFER_BIT);
+        Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
         viewport.apply();
         cam.update();
