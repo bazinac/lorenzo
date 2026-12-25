@@ -30,7 +30,9 @@ public class GameScreen implements Screen {
     public void render(float delta) {
         runTime += delta;
         world.update(delta);
-        renderer.render(delta, runTime);
+        if (!world.isVictory()) {
+            renderer.render(delta, runTime);
+        }
     }
 
     @Override

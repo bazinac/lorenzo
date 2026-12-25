@@ -1,12 +1,15 @@
 package com.vocom.Helpers;
 
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.Map;
 
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.assets.AssetManager;
 import com.badlogic.gdx.assets.loaders.BitmapFontLoader;
 import com.badlogic.gdx.audio.Music;
 import com.badlogic.gdx.audio.Sound;
+import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.Texture.TextureFilter;
 import com.badlogic.gdx.graphics.g2d.Animation;
@@ -15,6 +18,7 @@ import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
 import com.vocom.GameObjects.Food;
+import com.vocom.Journey.FoodRegistry;
 
 public class GameAssets implements Disposable {
 
@@ -37,6 +41,8 @@ public class GameAssets implements Disposable {
     private static final String TEX_MALUSES = "data/tex_maluses.png";
     private static final String TEX_NEUTRALS = "data/tex_neutrals.png";
     private static final String TEX_SPECIALS = "data/tex_specials.png";
+    private static final String TEX_REGIONAL_FOODS = "data/tex_regional_foods.png";
+    private static final String REGIONAL_FOODS_MANIFEST = "data/regional_foods.txt";
 
     private static final String MUS_LITTLE_FAITH = "data/a_little_faith.mp3";
     private static final String MUS_BALTIC_LEVITY = "data/baltic_levity.mp3";
@@ -55,10 +61,13 @@ public class GameAssets implements Disposable {
 
     private final AssetManager manager = new AssetManager();
     private final Map<Food.Kind, TextureRegion> foodRegions = new EnumMap<Food.Kind, TextureRegion>(Food.Kind.class);
+    private final Map<String, TextureRegion> horizonCache = new HashMap<String, TextureRegion>();
+    private final Map<String, Music> musicCache = new HashMap<String, Music>();
 
     public final TextureRegion vocomLogo, bazinacLogo, gameLogo;
     public final TextureRegion lorenzo, lorenzoRunFront, lorenzoRunBack, lorenzoFly1, lorenzoFly2;
     public final TextureRegion farm, rainbow, japan, bg, cplatform;
+    public final TextureRegion cloudLeft, cloudMid, cloudRight;
     public final TextureRegion lardEmpty, lardFull, scoreCoin;
     public final TextureRegion buttonUp, buttonDown, buttonSmallUp, buttonSmallDown;
     public final TextureRegion burger, broccoli;
@@ -110,9 +119,14 @@ public class GameAssets implements Disposable {
 
         Texture bgTex = manager.get(TEX_BG, Texture.class);
         bg = flippedRegion(bgTex, 0, 0, bgTex.getWidth(), bgTex.getHeight());
+        horizonCache.put(TEX_BG, bg);
 
         Texture platformTex = manager.get(TEX_PLATFORM, Texture.class);
         cplatform = flippedRegion(platformTex, 0, 0, platformTex.getWidth(), platformTex.getHeight());
+        // 3-slice cloud regions for distortion-free variable-width clouds in Y-down space
+        cloudLeft = flippedRegion(platformTex, 0, 0, 40, 31);
+        cloudMid = flippedRegion(platformTex, 40, 0, 95, 31);
+        cloudRight = flippedRegion(platformTex, 135, 0, 40, 31);
 
         Texture buttonTex = manager.get(TEX_BUTTON, Texture.class);
         buttonTex.setFilter(TextureFilter.Nearest, TextureFilter.Nearest);
@@ -153,8 +167,8 @@ public class GameAssets implements Disposable {
         putFood(Food.Kind.BOLETUS, neutralsTex, 75, 0);
         putFood(Food.Kind.BREAD, neutralsTex, 150, 0);
         putFood(Food.Kind.EGGS, neutralsTex, 225, 0);
-        putFood(Food.Kind.CHEESE, neutralsTex, 300, 0);
-        putFood(Food.Kind.FISH, neutralsTex, 0, 75);
+        putFood(Food.Kind.FISH, neutralsTex, 300, 0);
+        putFood(Food.Kind.CHEESE, neutralsTex, 0, 75);
         putFood(Food.Kind.POTATO, neutralsTex, 75, 75);
         putFood(Food.Kind.RICE, neutralsTex, 150, 75);
         putFood(Food.Kind.SPAGHETTI, neutralsTex, 225, 75);
@@ -163,6 +177,8 @@ public class GameAssets implements Disposable {
         Texture specialsTex = manager.get(TEX_SPECIALS, Texture.class);
         putFood(Food.Kind.AMANITA, specialsTex, 0, 0);
         putFood(Food.Kind.BEER, specialsTex, 75, 0);
+
+        loadRegionalFoods();
 
         TextureRegion[] lorenzoRun = { lorenzoRunFront, lorenzo, lorenzoRunBack };
         lorenzoRunAnim = new Animation<TextureRegion>(0.06f, lorenzoRun);
@@ -176,6 +192,7 @@ public class GameAssets implements Disposable {
         balticLevity = manager.get(MUS_BALTIC_LEVITY, Music.class);
         amanitaMusic = manager.get(MUS_AMANITA, Music.class);
         beerMusic = manager.get(MUS_BEER, Music.class);
+        musicCache.put(MUS_BALTIC_LEVITY, balticLevity);
 
         death = manager.get(SFX_DEATH, Sound.class);
         flight = manager.get(SFX_FLY, Sound.class);
@@ -239,8 +256,100 @@ public class GameAssets implements Disposable {
         return region;
     }
 
+    private void loadRegionalFoods() {
+        if (Gdx.files == null) {
+            return;
+        }
+        FileHandle texHandle = Gdx.files.internal(TEX_REGIONAL_FOODS);
+        FileHandle manifestHandle = Gdx.files.internal(REGIONAL_FOODS_MANIFEST);
+        if (!texHandle.exists() || !manifestHandle.exists()) {
+            return;
+        }
+        manager.load(TEX_REGIONAL_FOODS, Texture.class);
+        manager.finishLoadingAsset(TEX_REGIONAL_FOODS);
+        Texture regionalTex = manager.get(TEX_REGIONAL_FOODS, Texture.class);
+        regionalTex.setFilter(TextureFilter.Linear, TextureFilter.Linear);
+
+        String manifestText = manifestHandle.readString("UTF-8");
+        String[] lines = manifestText.split("\\r?\\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                continue;
+            }
+            String[] parts = trimmed.split(",");
+            if (parts.length < 5) {
+                continue;
+            }
+            try {
+                Food.Kind kind = Food.Kind.valueOf(parts[0].trim());
+                int x = Integer.parseInt(parts[1].trim());
+                int y = Integer.parseInt(parts[2].trim());
+                int w = Integer.parseInt(parts[3].trim());
+                int h = Integer.parseInt(parts[4].trim());
+                if (w > 0 && h > 0 && x >= 0 && y >= 0
+                        && x + w <= regionalTex.getWidth()
+                        && y + h <= regionalTex.getHeight()) {
+                    foodRegions.put(kind, flippedRegion(regionalTex, x, y, w, h));
+                }
+            } catch (IllegalArgumentException ignored) {
+                // Skip unknown Food.Kind names or malformed coordinate entries cleanly.
+            }
+        }
+    }
+
+    public Music getCountryMusic(String musicPath) {
+        if (musicPath == null || musicPath.isEmpty()) {
+            return balticLevity;
+        }
+        Music cached = musicCache.get(musicPath);
+        if (cached != null) {
+            return cached;
+        }
+        if (Gdx.files != null) {
+            FileHandle handle = Gdx.files.internal(musicPath);
+            if (handle.exists()) {
+                if (!manager.isLoaded(musicPath, Music.class)) {
+                    manager.load(musicPath, Music.class);
+                    manager.finishLoadingAsset(musicPath);
+                }
+                Music loaded = manager.get(musicPath, Music.class);
+                musicCache.put(musicPath, loaded);
+                return loaded;
+            }
+        }
+        musicCache.put(musicPath, balticLevity);
+        return balticLevity;
+    }
+
     public TextureRegion getFoodRegion(Food.Kind kind) {
-        return foodRegions.get(kind);
+        TextureRegion region = foodRegions.get(kind);
+        if (region != null) {
+            return region;
+        }
+        Food.Kind fallback = FoodRegistry.get(kind).fallbackKind;
+        return foodRegions.get(fallback);
+    }
+
+    public TextureRegion getHorizonRegion(String horizonPath) {
+        if (horizonPath == null || horizonPath.isEmpty()) {
+            return bg;
+        }
+        TextureRegion cached = horizonCache.get(horizonPath);
+        if (cached != null) {
+            return cached;
+        }
+        FileHandle handle = Gdx.files.internal(horizonPath);
+        if (handle.exists()) {
+            manager.load(horizonPath, Texture.class);
+            manager.finishLoadingAsset(horizonPath);
+            Texture tex = manager.get(horizonPath, Texture.class);
+            TextureRegion region = flippedRegion(tex, 0, 0, tex.getWidth(), tex.getHeight());
+            horizonCache.put(horizonPath, region);
+            return region;
+        }
+        horizonCache.put(horizonPath, bg);
+        return bg;
     }
 
     @Override

@@ -1,107 +1,83 @@
 package com.vocom.GameObjects;
 
-
-import java.util.Random;
-
 import com.badlogic.gdx.math.Intersector;
 import com.badlogic.gdx.math.Rectangle;
-import com.badlogic.gdx.math.Vector2;
 
 public class Cplatform extends Scrollable {
 
-    private Random r;
-    
-	private Rectangle body;
-    
-    public static final int PLATFORM_WIDTH = 175;
-    public static final int PLATFORM_HEIGHT  = 31;
-    public static final int PLATFORM_MIN_POS = 230;
+    private final Rectangle body;
 
-    private int worldHeight;
-    
+    public static final int PLATFORM_HEIGHT = 31;
+
     private boolean isMet = false;
-    private boolean isInitial = false;
-    private float initY;
+    private int floorNumber = 0;
+    private boolean borderCloud = false;
 
-
-    public Cplatform(float x, float y, float scrollSpeed, int worldHeight, boolean initial) {
-    	super(x, y, PLATFORM_WIDTH, PLATFORM_HEIGHT, scrollSpeed);
-        
-    	r = new Random();
-        body = new Rectangle();
-        this.worldHeight = worldHeight;
-        this.isInitial = initial;
-        
-        //override na y
-        if (!isInitial){
-          position.y = r.nextInt(Math.max(1, worldHeight - PLATFORM_MIN_POS)) + PLATFORM_MIN_POS - PLATFORM_HEIGHT;
-          }
-        else {
-          initY = y;	
-        }
+    public Cplatform(float x, float y, int width, float scrollSpeed, int floorNumber, boolean borderCloud) {
+        super(x, y, width, PLATFORM_HEIGHT, scrollSpeed);
+        this.body = new Rectangle(x, y, width, PLATFORM_HEIGHT);
+        this.floorNumber = floorNumber;
+        this.borderCloud = borderCloud;
     }
-    
+
     @Override
     public void update(float delta) {
-
         super.update(delta);
         body.set(position.x, position.y, width, PLATFORM_HEIGHT);
-
     }
-    
-    
-	@Override
-    public void reset(float newX) {		
-		super.reset(newX);		
-   	
-        position.y = r.nextInt(Math.max(1, worldHeight - PLATFORM_MIN_POS)) + PLATFORM_MIN_POS - PLATFORM_HEIGHT;
 
-        isMet = false;
+    public void reset(float newX, float newY, int newWidth, float scrollSpeed, int floorNumber, boolean borderCloud) {
+        super.reset(newX);
+        this.position.y = newY;
+        this.width = newWidth;
+        this.velocity.set(scrollSpeed, 0f);
+        this.floorNumber = floorNumber;
+        this.borderCloud = borderCloud;
+        this.isMet = false;
+        this.body.set(position.x, position.y, width, PLATFORM_HEIGHT);
     }
-	
-	public void resetScrollSpeed(int scrollSpeed) {		
-		super.velocity = new Vector2(scrollSpeed, 0);
-    }	
-	
+
+    public void resetScrollSpeed(int scrollSpeed) {
+        velocity.set(scrollSpeed, 0f);
+    }
+
     public char isCrashedBy(Lorenzo lor) {
-    	//chary urcuji typ kolize - B - vodspoda, U - shora, L - pristani
-    	
-    	if (position.x < lor.getLandingPad().x + lor.getLandingPad().width){
-    		
-    		if (position.y >= (lor.getLandingPad().y + (lor.getLandingPad().height/1.3f))){
-    			if (Intersector.overlaps(lor.getLandingPad(), body)){
-    				// je potreba trosku ochcat pristani
-    				lor.correctYpos(position.y);
-    				return 'L';
-    			} ;  
-    		}
-    		else {
-    			if (Intersector.overlaps(lor.getBoundingCircle(), body)) return 'B';
-    		} 			
-    	} 
-
-    	return '0';
+        // 'L' = landing on top, 'B' = underside bump, '0' = no collision
+        Rectangle pad = lor.getLandingPad();
+        if (position.x < pad.x + pad.width && position.x + width > pad.x) {
+            float snapThreshold = lor.getVelocityY() >= 0f
+                    ? pad.y + pad.height * 0.65f
+                    : pad.y + pad.height / 1.3f;
+            if (position.y >= snapThreshold) {
+                if (Intersector.overlaps(pad, body)) {
+                    lor.correctYpos(position.y);
+                    return 'L';
+                }
+            } else if (lor.getVelocityY() < 0f && Intersector.overlaps(lor.getBoundingCircle(), body)) {
+                return 'B';
+            }
+        }
+        return '0';
     }
-	
-	public void onRestart(float x, float scrollSpeed) {
-	    velocity.x = scrollSpeed;
-	    reset(x);
-	    if (this.isInitial) {position.y = this.initY;}
-	    
-	}
-	
-	public boolean isMet() {
-	    return isMet;
-	}
 
-	public void setMet(boolean b) {
-	    isMet = b;
-	}
-	
+    public boolean isMet() {
+        return isMet;
+    }
+
+    public void setMet(boolean b) {
+        isMet = b;
+    }
+
+    public int getFloorNumber() {
+        return floorNumber;
+    }
+
+    public boolean isBorderCloud() {
+        return borderCloud;
+    }
+
     public Rectangle getBoundingRectangle() {
         return body;
     }
-
-
 
 }

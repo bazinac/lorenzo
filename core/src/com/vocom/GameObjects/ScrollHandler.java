@@ -1,282 +1,228 @@
 package com.vocom.GameObjects;
 
-import com.vocom.GameObjects.Food.EffectType;
+import java.util.Random;
+
 import com.vocom.GameObjects.Food.PlaceType;
 import com.vocom.GameWorld.GameWorld;
+import com.vocom.Journey.CountryConfig;
+import com.vocom.Journey.FoodSpawner;
+import com.vocom.Journey.FoodSpawner.PairPlacement;
+import com.vocom.Journey.JourneyConfig;
+import com.vocom.Journey.PlatformGenerator;
+import com.vocom.Journey.PlatformGenerator.PlatformSpec;
 
 public class ScrollHandler {
 
-    private Cplatform platform1, platform2, platform3;
-	private Food food1, food3, food5; // onplatforms
-    private Food food2, food4, food6;// aerials 
-    
-	
-    public static final int PLATFORM_GAP = 300;
-    public static final int BASE_SCROLL_SPEED = -225;
-    
-    public int scrollSpeed = -225;
-    
-    @SuppressWarnings("unused")
-	private GameWorld gameWorld;
-    @SuppressWarnings("unused")
-    private int gameWidth;
-    private int gameHeight;    
-    
-    private static final float SPECIAL_COOLDOWN = 14f;
-    private float specialCooldownTimer = 0f;
+    public static final int POOL_SIZE = 4;
 
-    public ScrollHandler(GameWorld gameWorld) {
+    private final Cplatform[] platforms = new Cplatform[POOL_SIZE];
+    private final Food[] onPlatformFoods = new Food[POOL_SIZE];
+    private final Food[] aerialFoods = new Food[POOL_SIZE];
+
+    private final GameWorld gameWorld;
+    private final JourneyConfig journey;
+    private final PlatformGenerator platformGenerator;
+    private final FoodSpawner foodSpawner;
+
+    public int scrollSpeed;
+    private int nextFloorToSpawn = 1;
+    private float lastSpawnedY = 360f;
+
+    public ScrollHandler(GameWorld gameWorld, JourneyConfig journey, Random rng) {
         this.gameWorld = gameWorld;
-        this.gameHeight = gameWorld.gameHeight;
-        this.gameWidth = gameWorld.gameWidth;
+        this.journey = journey;
+        this.platformGenerator = new PlatformGenerator(rng);
+        this.foodSpawner = new FoodSpawner(rng);
+        this.scrollSpeed = journey.getCountry(0).scrollSpeed;
 
-        platform1 = new Cplatform(0, (gameHeight/2), scrollSpeed, gameHeight, true);
-        platform2 = new Cplatform(475, 0 , scrollSpeed, gameHeight, false);
-        platform3 = new Cplatform(950, 0, scrollSpeed, gameHeight, false);
-        
-        //fake init - jen kvuli sirce :) bad practice jako svine
-        food5 = new Food(0,0,0,gameHeight,PlaceType.ONPLATFORM, true);
-        		
-        food1 = new Food(0 + ((platform1.width-food5.width) / 2) , platform1.getY()-food5.height, scrollSpeed, gameHeight, PlaceType.ONPLATFORM, true);
-        food3 = new Food(475 + ((platform2.width-food1.width) / 2) , platform2.getY()-food1.height, scrollSpeed, gameHeight, PlaceType.ONPLATFORM, false); 
-        food5 = new Food(950 + ((platform3.width-food3.width) / 2), platform3.getY()-food3.height, scrollSpeed, gameHeight, PlaceType.ONPLATFORM, false); 
-        
-        food2 = new Food(325 - (food1.getWidth()/2), 0, scrollSpeed, gameHeight, PlaceType.AERIAL, false); 
-        food4 = new Food(food2.getX() + (platform2.width + PLATFORM_GAP), 0, scrollSpeed, gameHeight, PlaceType.AERIAL, false);
-        food6 = new Food(food4.getX() + (platform3.width + PLATFORM_GAP), 0, scrollSpeed, gameHeight, PlaceType.AERIAL, false); 
+        initPool();
+    }
 
+    private void initPool() {
+        CountryConfig startCfg = journey.getCountry(0);
+        float startY = gameWorld.gameHeight / 2f;
+        lastSpawnedY = startY;
+        nextFloorToSpawn = 1;
+
+        // Starting cloud (floor 0) is already marked met so frame 1 does NOT award a free floor!
+        platforms[0] = new Cplatform(0f, startY, startCfg.platformWidth, scrollSpeed, 0, false);
+        platforms[0].setMet(true);
+        onPlatformFoods[0] = new Food(0f, 0f, scrollSpeed, PlaceType.ONPLATFORM);
+        aerialFoods[0] = new Food(0f, 0f, scrollSpeed, PlaceType.AERIAL);
+
+        float prevTailX = platforms[0].getTailX();
+        for (int i = 1; i < POOL_SIZE; i++) {
+            CountryConfig cfg = journey.getCountryForFloor(nextFloorToSpawn);
+            PlatformSpec spec = platformGenerator.nextPlatform(cfg, nextFloorToSpawn, lastSpawnedY);
+            float newX = prevTailX + spec.gap;
+            platforms[i] = new Cplatform(newX, spec.y, spec.width, scrollSpeed, spec.floorNumber, spec.borderBreather);
+
+            onPlatformFoods[i] = new Food(0f, 0f, scrollSpeed, PlaceType.ONPLATFORM);
+            aerialFoods[i] = new Food(0f, 0f, scrollSpeed, PlaceType.AERIAL);
+
+            PairPlacement pair = foodSpawner.nextPair(
+                    cfg, spec.floorNumber, lastSpawnedY, newX, spec.y, spec.width, spec.gap,
+                    spec.borderBreather, spec.finalApproach, false
+            );
+            onPlatformFoods[i].spawn(pair.onPlatform.x, pair.onPlatform.y, scrollSpeed, pair.onPlatform.kind);
+            aerialFoods[i].spawn(pair.aerial.x, pair.aerial.y, scrollSpeed, pair.aerial.kind);
+
+            lastSpawnedY = spec.y;
+            prevTailX = platforms[i].getTailX();
+            nextFloorToSpawn++;
+        }
     }
 
     public void resetScrollSpeedForAll() {
-    	platform1.resetScrollSpeed(scrollSpeed);
-    	platform2.resetScrollSpeed(scrollSpeed);
-    	platform3.resetScrollSpeed(scrollSpeed);
-    	
-    	food1.resetScrollSpeed(scrollSpeed);
-    	food2.resetScrollSpeed(scrollSpeed);
-    	food3.resetScrollSpeed(scrollSpeed);
-    	food4.resetScrollSpeed(scrollSpeed);
-    	food5.resetScrollSpeed(scrollSpeed);
-    	food6.resetScrollSpeed(scrollSpeed);
-    
+        for (int i = 0; i < POOL_SIZE; i++) {
+            platforms[i].resetScrollSpeed(scrollSpeed);
+            onPlatformFoods[i].resetScrollSpeed(scrollSpeed);
+            aerialFoods[i].resetScrollSpeed(scrollSpeed);
+        }
     }
 
     public void update(float delta) {
-    	
-    	boolean specialSummoned = false;
-    	
-        // Update objects
-        platform1.update(delta);
-        platform2.update(delta);
-        platform3.update(delta);
-        
-        food1.update(delta);
-        food2.update(delta);
-        food3.update(delta);
-        food4.update(delta);
-        food5.update(delta);
-        food6.update(delta);
-
-        // Check if some pforms need to be reseted
-        if (platform1.isScrolledLeft()) {
-            platform1.reset(platform3.getTailX() + PLATFORM_GAP);
-            food1.reset(food5.getX() + PLATFORM_GAP + (platform1.width),platform1.getY()-food1.height);
-            if (food1.getEffectType() == EffectType.SPECIAL) specialSummoned = true;
-        } else if (platform2.isScrolledLeft()) {
-            platform2.reset(platform1.getTailX() + PLATFORM_GAP);            
-            food3.reset(food1.getX() + PLATFORM_GAP + (platform2.width),platform2.getY()-food3.height);
-            if (food3.getEffectType() == EffectType.SPECIAL) specialSummoned = true;
-        } else if (platform3.isScrolledLeft()) {
-            platform3.reset(platform2.getTailX() + PLATFORM_GAP);
-            food5.reset(food3.getX() + PLATFORM_GAP + (platform3.width),platform3.getY()-food5.height);
-            if (food5.getEffectType() == EffectType.SPECIAL) specialSummoned = true;
+        for (int i = 0; i < POOL_SIZE; i++) {
+            platforms[i].update(delta);
+            onPlatformFoods[i].update(delta);
+            aerialFoods[i].update(delta);
         }
-        
-        // Check if some foods need to be reseted  
-        if (food2.isScrolledLeft()) {
-            food2.reset(food6.getX() + ((platform3.width + PLATFORM_GAP)));
-            if (food2.getEffectType() == EffectType.SPECIAL) specialSummoned = true;
-        } else if (food4.isScrolledLeft()) {
-        	food4.reset(food2.getX() + ((platform2.width + PLATFORM_GAP)));
-            if (food4.getEffectType() == EffectType.SPECIAL) specialSummoned = true;
-        } else if (food6.isScrolledLeft()) {
-        	food6.reset(food4.getX() + ((platform1.width + PLATFORM_GAP)));
-            if (food6.getEffectType() == EffectType.SPECIAL) specialSummoned = true;
-        }        
 
-        if (specialCooldownTimer > 0f) {
-            specialCooldownTimer -= delta;
-            if (specialCooldownTimer <= 0f) {
-                specialCooldownTimer = 0f;
-                setSpecialStatus(true);
+        for (int i = 0; i < POOL_SIZE; i++) {
+            if (platforms[i].isScrolledLeft()) {
+                recycleSlot(i);
+            }
+        }
+    }
+
+    private void recycleSlot(int idx) {
+        float maxTailX = 0f;
+        for (int j = 0; j < POOL_SIZE; j++) {
+            if (j != idx && platforms[j].getTailX() > maxTailX) {
+                maxTailX = platforms[j].getTailX();
             }
         }
 
-        if (specialSummoned) {
-            setSpecialStatus(false);
-            specialCooldownTimer = SPECIAL_COOLDOWN;
-        }
+        int floorNum = nextFloorToSpawn;
+        CountryConfig cfg = journey.getCountryForFloor(floorNum);
+        PlatformSpec spec = platformGenerator.nextPlatform(cfg, floorNum, lastSpawnedY);
+        float newX = maxTailX + spec.gap;
 
+        platforms[idx].reset(newX, spec.y, spec.width, scrollSpeed, spec.floorNumber, spec.borderBreather);
+
+        PairPlacement pair = foodSpawner.nextPair(
+                cfg, spec.floorNumber, lastSpawnedY, newX, spec.y, spec.width, spec.gap,
+                spec.borderBreather, spec.finalApproach, gameWorld.isSpecialActive()
+        );
+        onPlatformFoods[idx].spawn(pair.onPlatform.x, pair.onPlatform.y, scrollSpeed, pair.onPlatform.kind);
+        aerialFoods[idx].spawn(pair.aerial.x, pair.aerial.y, scrollSpeed, pair.aerial.kind);
+
+        lastSpawnedY = spec.y;
+        nextFloorToSpawn++;
     }
 
     public void stop() {
-        platform1.stop();
-        platform2.stop();
-        platform3.stop();
-        
-        food1.stop();
-        food2.stop();
-        food3.stop();
-        food4.stop();
-        food5.stop();
-        food6.stop();
+        for (int i = 0; i < POOL_SIZE; i++) {
+            platforms[i].stop();
+            onPlatformFoods[i].stop();
+            aerialFoods[i].stop();
+        }
     }
-    
+
     public void go() {
-        platform1.go();
-        platform2.go();
-        platform3.go();
-        
-        food1.go();
-        food2.go();
-        food3.go();
-        food4.go();
-        food5.go();
-        food6.go();
+        for (int i = 0; i < POOL_SIZE; i++) {
+            platforms[i].go();
+            onPlatformFoods[i].go();
+            aerialFoods[i].go();
+        }
     }
-    
+
     public char crashedIntoPlatform(Lorenzo pig) {
-    	char p1crashState = platform1.isCrashedBy(pig);
-    	char p2crashState = platform2.isCrashedBy(pig);
-    	char p3crashState = platform3.isCrashedBy(pig);
-    	
-    	if (p1crashState != '0') return p1crashState;
-    	if (p2crashState != '0') return p2crashState; 
-    	if (p3crashState != '0') return p3crashState; 
-    	return '0';
+        for (int i = 0; i < POOL_SIZE; i++) {
+            char state = platforms[i].isCrashedBy(pig);
+            if (state != '0') {
+                return state;
+            }
+        }
+        return '0';
     }
-    
+
     public Food hasPickedUp(Lorenzo pig) {
-    	Food f1pickup = food1.isCrashedBy(pig);
-    	Food f2pickup = food2.isCrashedBy(pig);
-    	Food f3pickup = food3.isCrashedBy(pig);
-    	Food f4pickup = food4.isCrashedBy(pig);
-    	Food f5pickup = food5.isCrashedBy(pig);
-    	Food f6pickup = food6.isCrashedBy(pig);
-    	
-    	if (f1pickup != null) {
-    		food1.forceNothing();	
-    		return f1pickup;
-    	}
-    	if (f2pickup != null) {
-    		food2.forceNothing();	
-    		return f2pickup;
-    	}
-    	if (f3pickup != null) {
-    		food3.forceNothing();	
-    		return f3pickup;
-    	}
-    	if (f4pickup != null) {
-    		food4.forceNothing();	
-    		return f4pickup;
-    	}
-    	if (f5pickup != null) {
-    	    food5.forceNothing();	
-    		return f5pickup;
-    	}
-    	if (f6pickup != null) {
-    	 	food6.forceNothing();	
-    		return f6pickup;
-    	}
-    	
-    	return null;
+        for (int i = 0; i < POOL_SIZE; i++) {
+            Food onPickup = onPlatformFoods[i].isCrashedBy(pig);
+            if (onPickup != null) {
+                onPlatformFoods[i].forceNothing();
+                return onPickup;
+            }
+            Food airPickup = aerialFoods[i].isCrashedBy(pig);
+            if (airPickup != null) {
+                aerialFoods[i].forceNothing();
+                return airPickup;
+            }
+        }
+        return null;
     }
-    
-    
+
     public boolean checkForScoreIncreasement(Lorenzo pig) {
-        // Check if some pfroms are passed
-        if (!platform1.isMet() && (platform1.getX() + (platform1.getWidth() / 2)) < (pig.getX() + pig.getWidth())) {
-            platform1.setMet(true);
-            return true;
-        }
-        if (!platform2.isMet() && (platform2.getX() + (platform2.getWidth() / 2)) < (pig.getX() + pig.getWidth())) {
-            platform2.setMet(true);
-            return true;
-        }
-        if (!platform3.isMet() && (platform3.getX() + (platform3.getWidth() / 2)) < (pig.getX() + pig.getWidth())) {
-            platform3.setMet(true);
-            return true;
+        float pigRight = pig.getX() + pig.getWidth();
+        for (int i = 0; i < POOL_SIZE; i++) {
+            Cplatform p = platforms[i];
+            if (!p.isMet() && (p.getX() + (p.getWidth() / 2f)) < pigRight) {
+                p.setMet(true);
+                return true;
+            }
         }
         return false;
     }
 
-    public void setSpecialStatus(boolean order){
-    	food1.setSpecialsAllowed(order);
-    	food2.setSpecialsAllowed(order);
-    	food3.setSpecialsAllowed(order);
-    	food4.setSpecialsAllowed(order);
-    	food5.setSpecialsAllowed(order);
-    	food6.setSpecialsAllowed(order);
-    }
-
-    public void triggerSpecialCooldown() {
-        setSpecialStatus(false);
-        specialCooldownTimer = SPECIAL_COOLDOWN;
-    }
-    
     public void onRestart() {
-    	scrollSpeed = BASE_SCROLL_SPEED;
-    	specialCooldownTimer = 0f;
-    	setSpecialStatus(true);
-    	
-        platform1.onRestart(0,scrollSpeed);
-        platform2.onRestart(platform1.getTailX() + PLATFORM_GAP, scrollSpeed);
-        platform3.onRestart(platform2.getTailX() + PLATFORM_GAP, scrollSpeed);
-        
-        food1.onRestart((50), platform1.getY()-food5.height,scrollSpeed, true);
-        food3.onRestart(food1.getX() + PLATFORM_GAP + platform2.width,platform2.getY()-food1.height, scrollSpeed, false);
-        food5.onRestart(food3.getX() + PLATFORM_GAP + platform3.width,platform3.getY()-food5.height, scrollSpeed, false);
-        
-        food2.onRestart(325 - (food1.getWidth()/2), scrollSpeed, false);
-        food4.onRestart(food2.getX() + (platform2.width + PLATFORM_GAP), scrollSpeed, false); 
-        food6.onRestart(food4.getX() + (platform3.width + PLATFORM_GAP), scrollSpeed, false); 
-        
+        foodSpawner.reset();
+        CountryConfig startCfg = journey.getCountry(0);
+        scrollSpeed = startCfg.scrollSpeed;
+
+        float startY = gameWorld.gameHeight / 2f;
+        lastSpawnedY = startY;
+        nextFloorToSpawn = 1;
+
+        platforms[0].reset(0f, startY, startCfg.platformWidth, scrollSpeed, 0, false);
+        platforms[0].setMet(true);
+        onPlatformFoods[0].forceNothing();
+        aerialFoods[0].forceNothing();
+
+        float prevTailX = platforms[0].getTailX();
+        for (int i = 1; i < POOL_SIZE; i++) {
+            CountryConfig cfg = journey.getCountryForFloor(nextFloorToSpawn);
+            PlatformSpec spec = platformGenerator.nextPlatform(cfg, nextFloorToSpawn, lastSpawnedY);
+            float newX = prevTailX + spec.gap;
+            platforms[i].reset(newX, spec.y, spec.width, scrollSpeed, spec.floorNumber, spec.borderBreather);
+
+            PairPlacement pair = foodSpawner.nextPair(
+                    cfg, spec.floorNumber, lastSpawnedY, newX, spec.y, spec.width, spec.gap,
+                    spec.borderBreather, spec.finalApproach, false
+            );
+            onPlatformFoods[i].spawn(pair.onPlatform.x, pair.onPlatform.y, scrollSpeed, pair.onPlatform.kind);
+            aerialFoods[i].spawn(pair.aerial.x, pair.aerial.y, scrollSpeed, pair.aerial.kind);
+
+            lastSpawnedY = spec.y;
+            prevTailX = platforms[i].getTailX();
+            nextFloorToSpawn++;
+        }
     }
-    
-    public Cplatform getPlatform1() {
-		return platform1;
-	}
 
-	public Cplatform getPlatform2() {
-		return platform2;
-	}
+    public Cplatform[] getPlatforms() {
+        return platforms;
+    }
 
-	public Cplatform getPlatform3() {
-		return platform3;
-	}
-	
-    public Food getFood1() {
-		return food1;
-	}
+    public Food[] getOnPlatformFoods() {
+        return onPlatformFoods;
+    }
 
-	public Food getFood3() {
-		return food3;
-	}
+    public Food[] getAerialFoods() {
+        return aerialFoods;
+    }
 
-	public Food getFood5() {
-		return food5;
-	}
+    public FoodSpawner getFoodSpawner() {
+        return foodSpawner;
+    }
 
-	public Food getFood2() {
-		return food2;
-	}
-
-	public Food getFood4() {
-		return food4;
-	}
-	
-	public Food getFood6() {
-		return food6;
-	}
-	
 }

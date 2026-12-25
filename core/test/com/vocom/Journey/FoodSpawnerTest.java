@@ -1,0 +1,83 @@
+package com.vocom.Journey;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Random;
+
+import org.junit.jupiter.api.Test;
+
+import com.vocom.GameObjects.Food.EffectType;
+import com.vocom.Journey.FoodSpawner.PairPlacement;
+
+class FoodSpawnerTest {
+
+    @Test
+    void shuffleBagProducesConsistentCalorieWindowsAndNoDoubleMalus() {
+        JourneyConfig journey = JourneyConfig.createDefault();
+        CountryConfig russia = journey.getCountry(4);
+        FoodSpawner spawner = new FoodSpawner(new Random(99L));
+
+        int windows = 200;
+        double[] positiveTotals = new double[windows];
+
+        for (int w = 0; w < windows; w++) {
+            double posSum = 0.0;
+            for (int k = 0; k < 10; k++) {
+                int floor = russia.startFloor + (k % 10);
+                PairPlacement pair = spawner.nextPair(russia, floor, 400f, 1200f, 400f, russia.platformWidth,
+                        russia.platformGap, false, false, false);
+
+                FoodSpec onSpec = FoodRegistry.get(pair.onPlatform.kind);
+                FoodSpec airSpec = FoodRegistry.get(pair.aerial.kind);
+
+                assertFalse(onSpec.effectType == EffectType.MALUS && airSpec.effectType == EffectType.MALUS,
+                        "Must never pair simultaneous on-platform and aerial malus");
+
+                if (onSpec.lardEffect > 0 && onSpec.effectType != EffectType.SPECIAL) posSum += onSpec.lardEffect;
+                if (airSpec.lardEffect > 0 && airSpec.effectType != EffectType.SPECIAL) posSum += airSpec.lardEffect;
+            }
+            positiveTotals[w] = posSum;
+        }
+
+        double mean = 0.0;
+        for (double v : positiveTotals) mean += v;
+        mean /= windows;
+        double var = 0.0;
+        for (double v : positiveTotals) var += (v - mean) * (v - mean);
+        double std = Math.sqrt(var / windows);
+        double cv = std / mean;
+
+        assertTrue(cv < 0.15, "Expected tight calorie CV (< 15%), got " + (cv * 100.0) + "%");
+    }
+
+    @Test
+    void borderBreatherNeverSpawnsMalus() {
+        JourneyConfig journey = JourneyConfig.createDefault();
+        CountryConfig japan = journey.getCountry(9);
+        FoodSpawner spawner = new FoodSpawner(new Random(7L));
+
+        for (int i = 0; i < 50; i++) {
+            PairPlacement pair = spawner.nextPair(japan, 500, 400f, 1200f, 400f, 320, 320, true, true, false);
+            assertTrue(FoodRegistry.get(pair.onPlatform.kind).effectType != EffectType.MALUS);
+            assertTrue(FoodRegistry.get(pair.aerial.kind).effectType != EffectType.MALUS);
+        }
+    }
+
+    @Test
+    void activeSpecialSuppressesNewSpecialSpawns() {
+        JourneyConfig journey = JourneyConfig.createDefault();
+        CountryConfig czechia = journey.getCountry(0);
+        FoodSpawner spawner = new FoodSpawner(new Random(2026L));
+
+        int specialsWhileActive = 0;
+        for (int i = 0; i < 50; i++) {
+            PairPlacement pair = spawner.nextPair(czechia, i + 1, 400f, 1200f, 400f, 215, 240, false, false, true);
+            if (FoodRegistry.get(pair.onPlatform.kind).effectType == EffectType.SPECIAL) specialsWhileActive++;
+            if (FoodRegistry.get(pair.aerial.kind).effectType == EffectType.SPECIAL) specialsWhileActive++;
+        }
+        assertEquals(0, specialsWhileActive);
+    }
+
+}

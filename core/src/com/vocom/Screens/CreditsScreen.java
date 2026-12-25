@@ -56,10 +56,17 @@ public class CreditsScreen implements Screen {
         versionBox.getData().setScale(1f);
         versionBox.setColor(1, 1, 1, 0);
 
-        main = "DEV:      \t\t\tVojtech Bazinac\n\n\n"
-                + "MUSIC: \t  \t\t\tKevin MacLeod, Klankbeeld\n\n\n"
-                + "SPECIAL THANKS TO: \tKilobolt\n\n\n\n\n"
-                + "(c) Vojtech Bazinac, 2014";
+        main = "DEV:\n"
+                + "  Vojtech Bazinac\n\n"
+                + "MUSIC:\n"
+                + "  Kevin MacLeod (incompetech.com)\n"
+                + "  Licensed under CC-BY 4.0\n"
+                + "  Klankbeeld\n\n"
+                + "ART & PHOTOS:\n"
+                + "  Wikimedia Commons / CC0 contributors\n\n"
+                + "SPECIAL THANKS:\n"
+                + "  Kilobolt\n\n"
+                + "(c) Vojtech Bazinac, 2014-2026";
 
         ver = "build: " + GameAssets.BUILD_VERSION;
         hiscore = "highscore: " + game.getPrefs().getHighScore();

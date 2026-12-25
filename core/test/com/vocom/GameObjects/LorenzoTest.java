@@ -19,6 +19,10 @@ class LorenzoTest {
     void setUp() {
         flySounds = 0;
         GameAudio audio = new GameAudio() {
+            @Override public void startCountryMusic(String musicPath) {}
+            @Override public void crossfadeCountryMusic(String musicPath, float fadeSeconds) {}
+            @Override public void update(float delta) {}
+            @Override public void stopAllMusic() {}
             @Override public void startBalticLevity() {}
             @Override public void stopBalticLevity() {}
             @Override public void startLittleFaith() {}
@@ -39,18 +43,46 @@ class LorenzoTest {
 
     @Test
     void jumpThenFlyConsumesLardAndPlaysFlySound() {
-        // First click jumps (no lard cost, no fly sound).
         lorenzo.onClick();
         assertTrue(lorenzo.isJumped());
         assertFalse(lorenzo.isFlying());
         assertEquals(Lorenzo.DEFAULT_LARDLEVEL, lorenzo.getLardLevel());
         assertEquals(0, flySounds);
 
-        // Second click flaps/flies (consumes DEFAULT_LARDFLYLOSS).
         lorenzo.onClick();
         assertTrue(lorenzo.isFlying());
         assertEquals(Lorenzo.DEFAULT_LARDLEVEL - Lorenzo.DEFAULT_LARDFLYLOSS, lorenzo.getLardLevel());
         assertEquals(1, flySounds);
+    }
+
+    @Test
+    void coyoteTimeAllowsFreeJumpShortlyAfterWalkingOffEdge() {
+        lorenzo.land();
+        lorenzo.unland();
+        // Within coyote window (0.03 < 0.06s), click still performs a free jump.
+        lorenzo.update(0.03f);
+        lorenzo.onClick();
+        assertEquals(Lorenzo.DEFAULT_LARDLEVEL, lorenzo.getLardLevel());
+        assertEquals(0, flySounds);
+
+        // After coyote window expires, click costs lard and plays fly sound.
+        lorenzo.land();
+        lorenzo.unland();
+        lorenzo.update(0.08f);
+        lorenzo.onClick();
+        assertEquals(Lorenzo.DEFAULT_LARDLEVEL - Lorenzo.DEFAULT_LARDFLYLOSS, lorenzo.getLardLevel());
+        assertEquals(1, flySounds);
+    }
+
+    @Test
+    void configurableBaseGravityAppliesDuringUpdate() {
+        lorenzo.setBaseGravity(300f);
+        lorenzo.update(0.1f);
+        assertEquals(30f, lorenzo.getVelocityY(), 0.01f);
+
+        lorenzo.setGravityMultiplier(0.5f);
+        lorenzo.update(0.1f);
+        assertEquals(45f, lorenzo.getVelocityY(), 0.01f);
     }
 
     @Test
@@ -66,7 +98,7 @@ class LorenzoTest {
 
     @Test
     void pauseAndResumePreserveVelocityWithoutAliasing() {
-        lorenzo.onClick(); // jump sets velocity.y = DEFAULT_JUMPGAIN
+        lorenzo.onClick();
         lorenzo.update(0.1f);
         float prePauseY = lorenzo.getY();
 
@@ -75,7 +107,6 @@ class LorenzoTest {
         lorenzo.resume();
         lorenzo.update(0.05f);
 
-        // Velocity was negative (moving upward), so after resume Y should decrease below prePauseY.
         assertTrue(lorenzo.getY() < prePauseY, "Expected upward motion to resume after pause");
     }
 

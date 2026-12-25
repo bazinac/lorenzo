@@ -7,6 +7,8 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.Animation;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
@@ -18,14 +20,22 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.GameObjects.Cplatform;
 import com.vocom.GameObjects.Food;
+import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Lorenzo;
 import com.vocom.GameObjects.Lorenzo.MessageType;
 import com.vocom.GameObjects.ScrollHandler;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
+import com.vocom.Journey.CountryConfig;
+import com.vocom.Journey.CountryConfig.AmbientParticles;
+import com.vocom.Journey.JourneyConfig;
+import com.vocom.Journey.SpecialEffectType;
 import com.vocom.UI.Button;
 
 public class GameRenderer {
+
+    private static final int PARTICLE_COUNT = 28;
+    private static final float CLOUD_CAP_W = 40f;
 
     private final GameWorld myWorld;
     private final GameAssets assets;
@@ -39,28 +49,38 @@ public class GameRenderer {
     private final int gameHeight;
     private final int midY;
 
-    private final Random r;
+    private final Random r = new Random();
 
     // Game Objects
     private Lorenzo lorenzo;
     private ScrollHandler scroller;
-    private Cplatform platform1, platform2, platform3;
-    private Food food1, food2, food3, food4, food5, food6;
 
     // Game Assets
-    private TextureRegion lr, bg, cplatform, lardE, lardF, scoreCoin;
+    private TextureRegion lr, cloudLeft, cloudMid, cloudRight, lardE, lardF, scoreCoin;
     private TextureRegion buttonDown, buttonUp, buttonSmallDown, buttonSmallUp;
 
     private Button againButton, exitButton, pauseButton, resumeButton;
     private final Color transitionColor = new Color();
-    private Color defaultBg = new Color(142 / 255.0f, 170 / 255.0f, 181 / 255.0f, 1);
+    private final Color skyColor = new Color();
+    private final Color specialColor = new Color();
+    private final Color cloudTint = new Color();
+    private final GlyphLayout glyphLayout = new GlyphLayout();
 
     private Animation<TextureRegion> lorenzoRunAnim, lorenzoFlyAnim;
+
+    // Parallax horizon scroll
+    private float horizonScrollX = 0f;
 
     // Transition fade state
     private float transitionElapsed = 0f;
     private float transitionDuration = 0.5f;
     private float transitionAlpha = 0f;
+
+    // Zero-GC ambient particle pool (snow / sakura)
+    private final float[] pX = new float[PARTICLE_COUNT];
+    private final float[] pY = new float[PARTICLE_COUNT];
+    private final float[] pSpeed = new float[PARTICLE_COUNT];
+    private final float[] pSize = new float[PARTICLE_COUNT];
 
     public GameRenderer(GameWorld world, GameAssets assets, GamePrefs prefs, int gameWidth, int gameHeight) {
         this.myWorld = world;
@@ -82,11 +102,19 @@ public class GameRenderer {
         initGameObjects();
         initAssets();
         initButtons();
+        initParticles();
         prepareFonts();
 
         prepareTransition(255, 255, 255, .5f);
+    }
 
-        r = new Random();
+    private void initParticles() {
+        for (int i = 0; i < PARTICLE_COUNT; i++) {
+            pX[i] = r.nextFloat() * gameWidth;
+            pY[i] = r.nextFloat() * gameHeight;
+            pSpeed[i] = 35f + r.nextFloat() * 55f;
+            pSize[i] = 3f + r.nextFloat() * 4f;
+        }
     }
 
     private void initButtons() {
@@ -94,9 +122,9 @@ public class GameRenderer {
         float btnW = buttonUp.getRegionWidth();
         float btnH = buttonUp.getRegionHeight();
 
-        againButton = new Button(btnX, 75, btnW, btnH, buttonUp, buttonDown);
-        resumeButton = new Button(btnX, 75, btnW, btnH, buttonUp, buttonDown);
-        exitButton = new Button(btnX, btnH + 100, btnW, btnH, buttonUp, buttonDown);
+        againButton = new Button(btnX, 95, btnW, btnH, buttonUp, buttonDown);
+        resumeButton = new Button(btnX, 95, btnW, btnH, buttonUp, buttonDown);
+        exitButton = new Button(btnX, btnH + 120, btnW, btnH, buttonUp, buttonDown);
         pauseButton = new Button(
                 gameWidth - buttonSmallUp.getRegionWidth() - 5,
                 lardE.getRegionHeight() + 10,
@@ -129,81 +157,173 @@ public class GameRenderer {
         shapeRenderer.setProjectionMatrix(cam.combined);
         batcher.setProjectionMatrix(cam.combined);
 
-        // Shapes
+        CountryConfig prevCfg = myWorld.getPreviousCountry();
+        CountryConfig currCfg = myWorld.getCurrentCountry();
+        float transT = smoothstep(myWorld.getCountryTransitionProgress());
+
+        // Sky background (lerped across border or overridden by active special)
+        updateSkyColor(prevCfg, currCfg, transT);
         shapeRenderer.begin(ShapeType.Filled);
-        String specialBg = myWorld.getSpecialBgColor();
-        if (specialBg != null) {
-            if ("PINK+PURPLE+GREEN".equals(specialBg)) {
-                int rr = r.nextInt(3);
-                switch (rr) {
-                    case 0:
-                        shapeRenderer.setColor(Color.PINK);
-                        break;
-                    case 1:
-                        shapeRenderer.setColor(Color.PURPLE);
-                        break;
-                    case 2:
-                        shapeRenderer.setColor(Color.GREEN);
-                        break;
-                }
-            } else if ("BEER".equals(specialBg)) {
-                shapeRenderer.setColor(new Color(192 / 255.0f, 124 / 255.0f, 59 / 255.0f, 1));
-            } else {
-                shapeRenderer.setColor(defaultBg);
-            }
-        } else {
-            shapeRenderer.setColor(defaultBg);
-        }
+        shapeRenderer.setColor(skyColor);
         shapeRenderer.rect(0, 0, gameWidth, gameHeight);
         shapeRenderer.end();
 
-        // Sprites and textures
+        // Update parallax scroll while moving
+        if (myWorld.isRunning()) {
+            horizonScrollX += (-scroller.scrollSpeed * currCfg.horizonParallax) * delta;
+            if (horizonScrollX >= gameWidth) {
+                horizonScrollX -= gameWidth;
+            }
+            if (horizonScrollX < 0f) {
+                horizonScrollX += gameWidth;
+            }
+        }
+
+        // Sprites & textures
         batcher.begin();
         batcher.enableBlending();
 
+        drawHorizons(prevCfg, currCfg, transT);
+
         if (myWorld.isRunning()) {
-            drawBg();
             drawLorenzo(runTime);
             drawLorenzosMsg();
-            drawPlatforms();
+            drawEatenFoodToast();
+            drawPlatforms(currCfg);
             drawFood();
+            drawJourneyHud(currCfg);
             drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawPauseButton();
+            drawCountryBanner(currCfg);
         } else if (myWorld.isReady()) {
-            drawBg();
-            drawPlatforms();
+            drawPlatforms(currCfg);
             drawLorenzoReady(runTime);
+            drawJourneyHud(currCfg);
             drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawGoAnnouncement();
+            drawCountryBanner(currCfg);
         } else if (myWorld.isPaused()) {
-            drawBg();
-            drawPlatforms();
+            drawPlatforms(currCfg);
             drawLorenzoPaused(runTime);
             drawLorenzosMsg();
+            drawEatenFoodToast();
             drawFood();
+            drawJourneyHud(currCfg);
             drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawPauseMenu();
         } else if (myWorld.isGameOver() || myWorld.isHighScore()) {
-            drawBg();
-            drawPlatforms();
+            drawPlatforms(currCfg);
             drawFood();
             drawLorenzoReady(runTime);
+            drawJourneyHud(currCfg);
             drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
-            drawHiScore();
+            drawHiScore(currCfg);
             drawButtons();
         }
 
         batcher.end();
 
+        if (currCfg.ambientParticles != AmbientParticles.NONE && myWorld.isRunning()) {
+            drawAmbientParticles(delta, currCfg.ambientParticles);
+        }
+
+        drawJourneyProgressBar(currCfg);
         drawTransition(delta);
     }
 
+    private void updateSkyColor(CountryConfig prevCfg, CountryConfig currCfg, float transT) {
+        if (myWorld.isSpecialActive()) {
+            SpecialEffectType type = myWorld.getActiveSpecialType();
+            if (type == SpecialEffectType.RUSH) {
+                int rr = r.nextInt(3);
+                if (rr == 0) {
+                    skyColor.set(Color.PINK);
+                } else if (rr == 1) {
+                    skyColor.set(Color.PURPLE);
+                } else {
+                    skyColor.set(Color.GREEN);
+                }
+                return;
+            }
+            String hex = myWorld.getActiveSpecialTintHex();
+            if (hex != null) {
+                parseHexColor(hex, specialColor);
+                skyColor.set(specialColor);
+                return;
+            }
+        }
+        skyColor.set(
+                lerp(prevCfg.skyR, currCfg.skyR, transT),
+                lerp(prevCfg.skyG, currCfg.skyG, transT),
+                lerp(prevCfg.skyB, currCfg.skyB, transT),
+                1f
+        );
+    }
+
+    private void drawHorizons(CountryConfig prevCfg, CountryConfig currCfg, float transT) {
+        TextureRegion prevHorizon = assets.getHorizonRegion(prevCfg.horizonPath);
+        TextureRegion currHorizon = assets.getHorizonRegion(currCfg.horizonPath);
+
+        if (transT < 0.999f && prevHorizon != currHorizon) {
+            batcher.setColor(1f, 1f, 1f, 1f - transT);
+            drawTiledHorizon(prevHorizon);
+            batcher.setColor(1f, 1f, 1f, transT);
+            drawTiledHorizon(currHorizon);
+            batcher.setColor(Color.WHITE);
+        } else {
+            batcher.setColor(Color.WHITE);
+            drawTiledHorizon(currHorizon);
+        }
+    }
+
+    private void drawTiledHorizon(TextureRegion region) {
+        float y = gameHeight - region.getRegionHeight();
+        float w = region.getRegionWidth();
+        float x = -horizonScrollX;
+        batcher.draw(region, x, y, w, region.getRegionHeight());
+        batcher.draw(region, x + w, y, w, region.getRegionHeight());
+        if (x + 2f * w < gameWidth) {
+            batcher.draw(region, x + 2f * w, y, w, region.getRegionHeight());
+        }
+    }
+
+    private void drawAmbientParticles(float delta, AmbientParticles mode) {
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        if (mode == AmbientParticles.SNOW) {
+            shapeRenderer.setColor(1f, 1f, 1f, 0.72f);
+        } else {
+            shapeRenderer.setColor(1f, 0.76f, 0.86f, 0.82f);
+        }
+
+        for (int i = 0; i < PARTICLE_COUNT; i++) {
+            pY[i] += pSpeed[i] * delta;
+            pX[i] -= (mode == AmbientParticles.SAKURA ? 95f : 55f) * delta;
+            if (pY[i] > gameHeight) {
+                pY[i] = -8f;
+                pX[i] = r.nextFloat() * gameWidth;
+            }
+            if (pX[i] < -10f) {
+                pX[i] = gameWidth + 8f;
+            }
+            float s = pSize[i];
+            if (mode == AmbientParticles.SNOW) {
+                shapeRenderer.circle(pX[i], pY[i], s * 0.5f, 8);
+            } else {
+                shapeRenderer.rect(pX[i], pY[i], s * 1.4f, s * 0.8f);
+            }
+        }
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
     private void drawGoAnnouncement() {
-        assets.fontUpheavalGray.draw(batcher, "Click to go!", this.gameWidth / 2f - 100, this.gameHeight / 2f - 200);
+        assets.fontUpheavalGray.draw(batcher, "Click to go!", this.gameWidth / 2f - 100, this.gameHeight / 2f - 150);
     }
 
     private void drawButtons() {
@@ -254,23 +374,34 @@ public class GameRenderer {
         assets.fontUpheaval.draw(batcher, String.valueOf(lardLevel), this.gameWidth - 55 - (3 * length), 60f);
     }
 
-    private void drawBg() {
-        batcher.draw(bg, 0, this.gameHeight - bg.getRegionHeight(), bg.getRegionWidth(), bg.getRegionHeight());
+    private void drawPlatforms(CountryConfig cfg) {
+        cloudTint.set(cfg.platformTintR, cfg.platformTintG, cfg.platformTintB, 1f);
+        batcher.setColor(cloudTint);
+        Cplatform[] platforms = scroller.getPlatforms();
+        for (int i = 0; i < platforms.length; i++) {
+            Cplatform p = platforms[i];
+            drawThreeSliceCloud(p.getX(), p.getY(), p.getWidth(), p.getHeight());
+        }
+        batcher.setColor(Color.WHITE);
     }
 
-    private void drawPlatforms() {
-        batcher.draw(cplatform, platform1.getX(), platform1.getY(), platform1.getWidth(), platform1.getHeight());
-        batcher.draw(cplatform, platform2.getX(), platform2.getY(), platform2.getWidth(), platform2.getHeight());
-        batcher.draw(cplatform, platform3.getX(), platform3.getY(), platform3.getWidth(), platform3.getHeight());
+    private void drawThreeSliceCloud(float x, float y, float width, float height) {
+        float capW = Math.min(CLOUD_CAP_W, width * 0.4f);
+        float midW = Math.max(0f, width - 2f * capW);
+        batcher.draw(cloudLeft, x, y, capW, height);
+        if (midW > 0f) {
+            batcher.draw(cloudMid, x + capW, y, midW, height);
+        }
+        batcher.draw(cloudRight, x + capW + midW, y, capW, height);
     }
 
     private void drawFood() {
-        drawFoodItem(food1);
-        drawFoodItem(food2);
-        drawFoodItem(food3);
-        drawFoodItem(food4);
-        drawFoodItem(food5);
-        drawFoodItem(food6);
+        Food[] onPlat = scroller.getOnPlatformFoods();
+        Food[] aerial = scroller.getAerialFoods();
+        for (int i = 0; i < onPlat.length; i++) {
+            drawFoodItem(onPlat[i]);
+            drawFoodItem(aerial[i]);
+        }
     }
 
     private void drawFoodItem(Food food) {
@@ -331,39 +462,133 @@ public class GameRenderer {
         }
     }
 
-    private void drawScoreCoin() {
-        batcher.draw(scoreCoin, this.gameWidth - 160, 5, scoreCoin.getRegionWidth(), scoreCoin.getRegionHeight());
-        int length = ("" + myWorld.getScore()).length();
-        assets.fontUpheaval.draw(batcher, "" + myWorld.getScore(), this.gameWidth - 135 - (3 * length), 25);
+    private void drawEatenFoodToast() {
+        float timer = myWorld.getLastEatenTimer();
+        String text = myWorld.getLastEatenText();
+        if (timer <= 0f || text == null || text.isEmpty()) {
+            return;
+        }
+
+        float progress = 1f - clamp01(timer / GameWorld.EATEN_TOAST_DURATION);
+        float alpha = timer < 0.45f ? clamp01(timer / 0.45f) : 1f;
+
+        EffectType effect = myWorld.getLastEatenEffectType();
+        BitmapFont font;
+        float scale;
+        if (effect == EffectType.SPECIAL) {
+            font = assets.fontUpheavalGreen;
+            scale = 1.0f;
+        } else if (effect == EffectType.BONUS) {
+            font = assets.fontUpheavalGreen;
+            scale = 0.85f;
+        } else if (effect == EffectType.MALUS) {
+            font = assets.fontUpheavalRed;
+            scale = 0.85f;
+        } else {
+            font = assets.fontUpheaval;
+            scale = 0.82f;
+        }
+
+        font.getData().setScale(scale);
+        glyphLayout.setText(font, text);
+
+        float x = myWorld.getLastEatenX() - glyphLayout.width * 0.5f;
+        float maxX = Math.max(16f, gameWidth - glyphLayout.width - 16f);
+        if (x < 16f) x = 16f;
+        if (x > maxX) x = maxX;
+        float y = Math.max(96f, myWorld.getLastEatenY() - 38f * Interpolation.pow2Out.apply(progress));
+
+        font.setColor(0f, 0f, 0f, alpha * 0.55f);
+        font.draw(batcher, text, x + 2f, y + 2f);
+        font.setColor(1f, 1f, 1f, alpha);
+        font.draw(batcher, text, x, y);
+
+        font.setColor(1f, 1f, 1f, 1f);
+        font.getData().setScale(1f);
     }
 
-    private void drawHiScore() {
+    private void drawJourneyHud(CountryConfig cfg) {
+        String label = (cfg.index + 1) + "/10 " + cfg.displayName;
+        assets.fontUpheaval.getData().setScale(0.75f);
+        assets.fontUpheaval.draw(batcher, label, 16f, 12f);
+        assets.fontUpheaval.draw(batcher, myWorld.getDistanceKm() + " / " + JourneyConfig.TOTAL_KM + " KM", 16f, 52f);
+        assets.fontUpheaval.getData().setScale(1f);
+    }
+
+    private void drawJourneyProgressBar(CountryConfig cfg) {
+        float barX = 16f;
+        float barY = 36f;
+        float barW = 240f;
+        float barH = 10f;
+        float progress = Math.min(1f, myWorld.getFloorsCleared() / (float) JourneyConfig.TOTAL_FLOORS);
+
+        shapeRenderer.begin(ShapeType.Filled);
+        shapeRenderer.setColor(0.1f, 0.1f, 0.14f, 0.7f);
+        shapeRenderer.rect(barX, barY, barW, barH);
+        shapeRenderer.setColor(1f, 0.85f, 0.3f, 0.95f);
+        shapeRenderer.rect(barX, barY, barW * progress, barH);
+
+        // 10 country border tick marks
+        shapeRenderer.setColor(1f, 1f, 1f, 0.85f);
+        for (int i = 1; i < JourneyConfig.COUNTRY_COUNT; i++) {
+            float tx = barX + (barW * i / JourneyConfig.COUNTRY_COUNT);
+            shapeRenderer.rect(tx, barY, 1.5f, barH);
+        }
+        shapeRenderer.end();
+    }
+
+    private void drawCountryBanner(CountryConfig cfg) {
+        float timer = myWorld.getBannerTimer();
+        if (timer <= 0f) {
+            return;
+        }
+        float alpha = 1f;
+        if (timer < 0.6f) {
+            alpha = timer / 0.6f;
+        } else if (timer > GameWorld.BANNER_DURATION - 0.35f) {
+            alpha = (GameWorld.BANNER_DURATION - timer) / 0.35f;
+        }
+        alpha = clamp01(alpha);
+
+        String title = "COUNTRY " + (cfg.index + 1) + "/10: " + cfg.displayName;
+        String sub = cfg.bannerSubtitle + " (" + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " KM)";
+
+        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
+        assets.fontUpheaval.getData().setScale(1.05f);
+        assets.fontUpheaval.draw(batcher, title, gameWidth / 2f - 175f, 38f);
+        assets.fontUpheaval.getData().setScale(0.75f);
+        assets.fontUpheaval.draw(batcher, sub, gameWidth / 2f - 155f, 72f);
+        assets.fontUpheaval.getData().setScale(1f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+    }
+
+    private void drawScoreCoin() {
+        batcher.draw(scoreCoin, this.gameWidth - 160, 5, scoreCoin.getRegionWidth(), scoreCoin.getRegionHeight());
+        String val = "" + myWorld.getDistanceKm();
+        int length = val.length();
+        assets.fontUpheaval.getData().setScale(length >= 4 ? 0.65f : 0.85f);
+        assets.fontUpheaval.draw(batcher, val, this.gameWidth - 135 - (4 * length), 25);
+        assets.fontUpheaval.getData().setScale(1f);
+    }
+
+    private void drawHiScore(CountryConfig cfg) {
         if (myWorld.isHighScore()) {
-            assets.fontUpheaval.draw(batcher, "NICE! YOU'VE SET A NEW RECORD OF " + prefs.getHighScore() + " KM", 200, midY + 50);
+            assets.fontUpheaval.draw(batcher, "NEW RECORD! " + prefs.getHighScore() + " KM (" + cfg.displayName + ")", 180, midY + 40);
         } else {
-            assets.fontUpheaval.draw(batcher, "JUST " + prefs.getLastScore() + "? TRY HARDER! WE HAVE ALREADY SEEN " + prefs.getHighScore() + "KM!", 130, midY + 50);
+            assets.fontUpheaval.draw(batcher, "FLEW " + prefs.getLastScore() + " KM (" + cfg.displayName + "). BEST: " + prefs.getHighScore() + " KM", 130, midY + 40);
         }
     }
 
     private void initGameObjects() {
         lorenzo = myWorld.getLorenzo();
         scroller = myWorld.getScroller();
-        platform1 = scroller.getPlatform1();
-        platform2 = scroller.getPlatform2();
-        platform3 = scroller.getPlatform3();
-
-        food1 = scroller.getFood1();
-        food2 = scroller.getFood2();
-        food3 = scroller.getFood3();
-        food4 = scroller.getFood4();
-        food5 = scroller.getFood5();
-        food6 = scroller.getFood6();
     }
 
     private void initAssets() {
         lr = assets.lorenzo;
-        bg = assets.bg;
-        cplatform = assets.cplatform;
+        cloudLeft = assets.cloudLeft;
+        cloudMid = assets.cloudMid;
+        cloudRight = assets.cloudRight;
         lardE = assets.lardEmpty;
         lardF = assets.lardFull;
         scoreCoin = assets.scoreCoin;
@@ -405,6 +630,31 @@ public class GameRenderer {
         assets.fontUpheaval.setColor(1, 1, 1, 1);
     }
 
+    private static float lerp(float a, float b, float t) {
+        return a + (b - a) * t;
+    }
+
+    private static float smoothstep(float t) {
+        float c = clamp01(t);
+        return c * c * (3f - 2f * c);
+    }
+
+    private static float clamp01(float v) {
+        if (v < 0f) return 0f;
+        if (v > 1f) return 1f;
+        return v;
+    }
+
+    private static void parseHexColor(String hex, Color out) {
+        try {
+            String clean = hex.startsWith("#") ? hex.substring(1) : hex;
+            int rgb = Integer.parseInt(clean, 16);
+            out.set(((rgb >> 16) & 0xFF) / 255f, ((rgb >> 8) & 0xFF) / 255f, (rgb & 0xFF) / 255f, 1f);
+        } catch (NumberFormatException e) {
+            out.set(Color.ORANGE);
+        }
+    }
+
     public Button getAgainButton() {
         return againButton;
     }
@@ -419,14 +669,6 @@ public class GameRenderer {
 
     public Button getResumeButton() {
         return resumeButton;
-    }
-
-    public Color getDefaultBg() {
-        return defaultBg;
-    }
-
-    public void setDefaultBg(Color defaultBg) {
-        this.defaultBg = defaultBg;
     }
 
 }

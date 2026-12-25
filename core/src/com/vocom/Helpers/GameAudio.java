@@ -1,6 +1,10 @@
 package com.vocom.Helpers;
 
 public interface GameAudio {
+    void startCountryMusic(String musicPath);
+    void crossfadeCountryMusic(String musicPath, float fadeSeconds);
+    void update(float delta);
+    void stopAllMusic();
     void startBalticLevity();
     void stopBalticLevity();
     void startLittleFaith();

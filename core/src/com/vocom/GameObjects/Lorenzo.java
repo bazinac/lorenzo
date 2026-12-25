@@ -7,89 +7,101 @@ import com.vocom.Helpers.GameAudio;
 
 public class Lorenzo {
 
-	
-	private Vector2 position;
-	private Vector2 defPosition;
-	private Vector2 velocity;
-    private Vector2 acceleration;
-    
-    private Vector2 originalVelocity;
+    private final Vector2 position;
+    private final Vector2 defPosition;
+    private final Vector2 velocity;
+    private final Vector2 acceleration;
+    private final Vector2 originalVelocity;
 
     private float rotation;
-    private int width;
-    private float height;   
-	private int jumpGain;
-    private int flyGain; 
+    private final int width;
+    private final float height;
+    private int jumpGain;
+    private int flyGain;
     private boolean freeJumpMode;
 
-	private float lastY;
+    private float baseGravity = DEFAULT_GRAVITY;
+    private float gravityMultiplier = 1f;
+    private float coyoteTimer = 0f;
+
+    private final float lastY;
     private boolean isAlive;
     private boolean isLanded;
-	private boolean isJumped;
+    private boolean isJumped;
     private boolean isFlying;
     private boolean isSunken;
     private boolean lardDepleted;
     private boolean isFrozen;
-    
+
     private int lardLevel;
-    
+
+    public static final float DEFAULT_GRAVITY = 250f;
+    public static final float COYOTE_TIME = 0.06f;
     public static final int DEFAULT_FLYGAIN = -240;
     public static final int DEFAULT_JUMPGAIN = -210;
-    
+
     public static final int DEFAULT_LARDLEVEL = 100;
     public static final int DEFAULT_LARDMAXLEVEL = 120;
     public static final int DEFAULT_LARDFLYLOSS = 5;
-    
+
     public enum MessageType {
-    	NEGATIVE, POSITIVE, NEUTRAL
+        NEGATIVE, POSITIVE, NEUTRAL
     }
+
     private MessageType msgType;
     private String msg;
-    
-	private Circle boundingCircle;
-    private Rectangle landingPad;
-    
-    private GameAudio sound;
+
+    private final Circle boundingCircle;
+    private final Rectangle landingPad;
+    private final GameAudio sound;
 
     private static final float MSG_DURATION = 0.75f;
     private float msgTimer = 0f;
-
 
     public Lorenzo(float x, float y, int width, int height, GameAudio sound) {
         this.width = width;
         this.height = height;
         this.lastY = y;
-
         this.sound = sound;
-        
+
         position = new Vector2(x, y);
         defPosition = new Vector2(x, y);
         velocity = new Vector2(0, 0);
         originalVelocity = new Vector2(0, 0);
-        acceleration = new Vector2(0, 250);        
-        
+        acceleration = new Vector2(0, baseGravity);
+
         lardLevel = DEFAULT_LARDLEVEL;
         jumpGain = DEFAULT_JUMPGAIN;
         flyGain = DEFAULT_FLYGAIN;
-        
+
         freeJumpMode = false;
-        
+
         boundingCircle = new Circle();
-        boundingCircle.set(position.x + width/2, position.y + height/2, ((height+width)/4.75f));
-        
+        boundingCircle.set(position.x + width / 2f, position.y + height / 2f, (height + width) / 4.75f);
+
         landingPad = new Rectangle();
-        landingPad.set(position.x+30, position.y+height/2f, width-40 , height/2.36f);
-        
+        landingPad.set(position.x + 30, position.y + height / 2f, width - 40, height / 2.36f);
+
         isAlive = true;
         isFrozen = true;
     }
 
     public void update(float delta) {
+        if (!isLanded && coyoteTimer > 0f) {
+            coyoteTimer -= delta;
+            if (coyoteTimer <= 0f) {
+                coyoteTimer = 0f;
+                isJumped = true;
+            }
+        }
 
-    	//State update0
-        velocity.add(acceleration.cpy().scl(delta));
-        position.add(velocity.cpy().scl(delta));
-        
+        if (!isLanded) {
+            acceleration.y = baseGravity * gravityMultiplier;
+        }
+
+        velocity.add(acceleration.x * delta, acceleration.y * delta);
+        position.add(velocity.x * delta, velocity.y * delta);
+
         if (velocity.y > 300) {
             velocity.y = 300;
         }
@@ -98,17 +110,16 @@ public class Lorenzo {
         if (position.y < 1) {
             position.y = 0;
             velocity.y = 100;
-            acceleration.y = 150;
         }
-        
-        // Flying check
-        if (isFlying == true){
-        	if (velocity.y > 0) this.setFlying(false);
+
+        // Flying animation check
+        if (isFlying && velocity.y > 0) {
+            this.setFlying(false);
         }
-       
-        // Bounding circle (approx.)
-        boundingCircle.set(position.x + width/2, position.y + height/2, ((height+width)/4.75f));
-        landingPad.set(position.x+40, (position.y+height/2f), width-30 , height/2.36f);
+
+        // Bounding shapes
+        boundingCircle.set(position.x + width / 2f, position.y + height / 2f, (height + width) / 4.75f);
+        landingPad.set(position.x + 40, position.y + height / 2f, width - 30, height / 2.36f);
 
         if (msgTimer > 0f) {
             msgTimer -= delta;
@@ -121,148 +132,181 @@ public class Lorenzo {
     }
 
     public void updateReady(float runTime) {
-    	
-    	isFrozen = true;
+        isFrozen = true;
         position.y = 2 * (float) Math.sin(7 * runTime) + lastY;
     }
-    
+
     public void updatePaused(float runTime) {
-    }   
-        
+    }
 
     public void onClick() {
-        if (isAlive && !isFrozen) {        	
-        	if (isJumped){
-        		sound.playFlySound();       		
-        		isFlying = true;        		
-        		if (!isFreeJumpMode()) decreaseFat(DEFAULT_LARDFLYLOSS);
-                velocity.y = flyGain;        	
-        	}
-        	else{
+        if (isAlive && !isFrozen) {
+            if (isJumped && coyoteTimer <= 0f) {
+                sound.playFlySound();
+                isFlying = true;
+                if (!isFreeJumpMode()) {
+                    decreaseFat(DEFAULT_LARDFLYLOSS);
+                }
+                velocity.y = flyGain;
+            } else {
                 isJumped = true;
-                velocity.y = jumpGain;         
-        	}
-
+                isLanded = false;
+                coyoteTimer = 0f;
+                velocity.y = jumpGain;
+            }
         }
         isFrozen = false;
     }
 
-	public void decreaseFat(int by) {
-		if ((lardLevel - by) > 0 ){
-			lardLevel = lardLevel - by;			
-		}
-		else {
-			lardLevel = 0;
-			setLardDepleted(true);
-		}
-		setMsg("-"+String.valueOf(by), MessageType.NEGATIVE);
-	}
-	
-	public void increaseFat(int by) {
-		if ((lardLevel + by) <= DEFAULT_LARDMAXLEVEL){
-			lardLevel = lardLevel + by;
-			
-		}
-		else lardLevel = DEFAULT_LARDMAXLEVEL; 
-		setMsg("+"+String.valueOf(by), MessageType.POSITIVE);
-	}
-	
-	public MessageType getMsgType() {
-		return msgType;
-	}
+    public void decreaseFat(int by) {
+        if ((lardLevel - by) > 0) {
+            lardLevel = lardLevel - by;
+        } else {
+            lardLevel = 0;
+            setLardDepleted(true);
+        }
+        setMsg("-" + by, MessageType.NEGATIVE);
+    }
 
-	public void changeFat(int by) {
-		String msg = "";
-		MessageType msgType = null;
-		
-		if (by == 0){
-			msgType = MessageType.NEUTRAL;
-		}
-		else if (by > 0){ 
-			msg = "+";
-			msgType = MessageType.POSITIVE;
-		}
-		else if (by < 0){ 
+    public void increaseFat(int by) {
+        if ((lardLevel + by) <= DEFAULT_LARDMAXLEVEL) {
+            lardLevel = lardLevel + by;
+        } else {
+            lardLevel = DEFAULT_LARDMAXLEVEL;
+        }
+        setMsg("+" + by, MessageType.POSITIVE);
+    }
 
-			msgType = MessageType.NEGATIVE;
-		}
-		
-		
-		if ((lardLevel + by) >= DEFAULT_LARDMAXLEVEL){
-			lardLevel = DEFAULT_LARDMAXLEVEL; 
-		} 
-		else if ((lardLevel + by) <= 0)
-		{
-			lardLevel = 0;
-			setLardDepleted(true);
-		}
-		else lardLevel = lardLevel + by;
-				
-		msg = msg + String.valueOf(by);
-		setMsg(msg, msgType);
-	}
-    
+    public MessageType getMsgType() {
+        return msgType;
+    }
+
+    public void changeFat(int by) {
+        changeFat(by, true);
+    }
+
+    public void changeFat(int by, boolean showMsg) {
+        String text = "";
+        MessageType type = null;
+
+        if (by == 0) {
+            type = MessageType.NEUTRAL;
+        } else if (by > 0) {
+            text = "+";
+            type = MessageType.POSITIVE;
+        } else {
+            type = MessageType.NEGATIVE;
+        }
+
+        if ((lardLevel + by) >= DEFAULT_LARDMAXLEVEL) {
+            lardLevel = DEFAULT_LARDMAXLEVEL;
+        } else if ((lardLevel + by) <= 0) {
+            lardLevel = 0;
+            setLardDepleted(true);
+        } else {
+            lardLevel = lardLevel + by;
+        }
+
+        if (showMsg) {
+            setMsg(text + by, type);
+        }
+    }
+
     public void land() {
-    	isJumped = false;
-    	isFlying = false;
-    	isLanded = true;
+        isJumped = false;
+        isFlying = false;
+        isLanded = true;
+        coyoteTimer = COYOTE_TIME;
         velocity.y = 0;
         acceleration.y = 0;
     }
 
     public void unland() {
-    	isLanded = false;
-    	isJumped = true;
-    	acceleration.y = 250;
+        if (isLanded) {
+            isLanded = false;
+            coyoteTimer = COYOTE_TIME;
+            acceleration.y = baseGravity * gravityMultiplier;
+        }
+    }
 
-    }   
-    
     public void die() {
         isAlive = false;
         velocity.y = 0;
     }
-    
+
     public void pause() {
-    	originalVelocity.set(velocity);
-    	velocity.set(0, 0);
+        originalVelocity.set(velocity);
+        velocity.set(0, 0);
     }
-    
+
     public void resume() {
-    	velocity.set(originalVelocity);
+        velocity.set(originalVelocity);
     }
 
     public void bounceDown() {
-    	isFlying = false;
-    	isLanded = false;
-    	isJumped = true;    	
-    	velocity.y = 225;
+        isFlying = false;
+        isLanded = false;
+        isJumped = true;
+        coyoteTimer = 0f;
+        velocity.y = 225;
     }
 
     public void onRestart() {
-        rotation = 0;        
+        rotation = 0;
         position.set(defPosition);
         velocity.set(0, 0);
         originalVelocity.set(0, 0);
-        acceleration.set(0, 250); 
+        gravityMultiplier = 1f;
+        acceleration.set(0, baseGravity);
+        coyoteTimer = 0f;
         msg = "";
         msgType = null;
-        msgTimer = 0f; 
-        
+        msgTimer = 0f;
+
         isAlive = true;
         isFrozen = true;
         isJumped = false;
-    	isFlying = false;
+        isFlying = false;
+        isLanded = false;
         isSunken = false;
-        
+
         lardDepleted = false;
-        lardLevel = 100;
+        lardLevel = DEFAULT_LARDLEVEL;
     }
-    
-    public void correctYpos(float platformY){
-    	float Ydif = (position.y + this.height) - (this.landingPad.getY() - this.landingPad.getHeight());
-    	
-    	position.y = platformY - Ydif + 1;   
-    	
+
+    public void correctYpos(float platformY) {
+        float yDif = (position.y + this.height) - (this.landingPad.getY() - this.landingPad.getHeight());
+        position.y = platformY - yDif + 1;
+    }
+
+    public float getBaseGravity() {
+        return baseGravity;
+    }
+
+    public void setBaseGravity(float baseGravity) {
+        this.baseGravity = baseGravity;
+        if (!isLanded) {
+            acceleration.y = baseGravity * gravityMultiplier;
+        }
+    }
+
+    public float getGravityMultiplier() {
+        return gravityMultiplier;
+    }
+
+    public void setGravityMultiplier(float gravityMultiplier) {
+        this.gravityMultiplier = gravityMultiplier;
+        if (!isLanded) {
+            acceleration.y = baseGravity * gravityMultiplier;
+        }
+    }
+
+    public float getVelocityY() {
+        return velocity.y;
+    }
+
+    public float getCoyoteTimer() {
+        return coyoteTimer;
     }
 
     public float getX() {
@@ -288,7 +332,7 @@ public class Lorenzo {
     public Circle getBoundingCircle() {
         return boundingCircle;
     }
-    
+
     public Rectangle getLandingPad() {
         return landingPad;
     }
@@ -296,95 +340,97 @@ public class Lorenzo {
     public boolean isAlive() {
         return isAlive;
     }
-    
+
     public boolean isJumped() {
-		return isJumped;
-	}
+        return isJumped;
+    }
 
-	public void setJumped(boolean isJumped) {
-		this.isJumped = isJumped;
-	}
+    public void setJumped(boolean isJumped) {
+        this.isJumped = isJumped;
+    }
 
-	public boolean isFlying() {
-		return isFlying;
-	}
+    public boolean isFlying() {
+        return isFlying;
+    }
 
-	public void setFlying(boolean isFlying) {
-		this.isFlying = isFlying;
-	}
+    public void setFlying(boolean isFlying) {
+        this.isFlying = isFlying;
+    }
 
-	public boolean isLanded() {
-		return isLanded;
-	}
+    public boolean isLanded() {
+        return isLanded;
+    }
 
-	public void setLanded(boolean isLanded) {
-		this.isLanded = isLanded;
-	}
-	
-	public boolean isSunken() {
-		return isSunken;
-	}
+    public void setLanded(boolean isLanded) {
+        this.isLanded = isLanded;
+    }
 
-	public void setSunken(boolean isSunken) {
-		this.isSunken = isSunken;
-	}
-	
+    public boolean isSunken() {
+        return isSunken;
+    }
+
+    public void setSunken(boolean isSunken) {
+        this.isSunken = isSunken;
+    }
+
     public int getLardLevel() {
-		return lardLevel;
-	}
+        return lardLevel;
+    }
 
-	public void setLardLevel(int lardLevel) {
-		this.lardLevel = lardLevel;
-	}
+    public void setLardLevel(int lardLevel) {
+        this.lardLevel = lardLevel;
+    }
 
-	public boolean isLardDepleted() {
-		return lardDepleted;
-	}
+    public boolean isLardDepleted() {
+        return lardDepleted;
+    }
 
-	public void setLardDepleted(boolean lardDepleted) {
-		this.lardDepleted = lardDepleted;
-	}
+    public void setLardDepleted(boolean lardDepleted) {
+        this.lardDepleted = lardDepleted;
+    }
 
-	public String getMsg() {
-		return msg;
-	}
+    public String getMsg() {
+        return msg;
+    }
 
-	public void setMsg(String msg, MessageType msgType) {
-		this.msg = msg;
-		this.msgType = msgType;
-		this.msgTimer = MSG_DURATION;
-	}
-	
+    public void setMsg(String msg, MessageType msgType) {
+        this.msg = msg;
+        this.msgType = msgType;
+        this.msgTimer = MSG_DURATION;
+    }
+
     public int getJumpGain() {
-		return jumpGain;
-	}
+        return jumpGain;
+    }
 
-	public void setJumpGain(int jumpGain) {
-		this.jumpGain = jumpGain;
-	}
+    public void setJumpGain(int jumpGain) {
+        this.jumpGain = jumpGain;
+    }
 
-	public int getFlyGain() {
-		return flyGain;
-	}
+    public int getFlyGain() {
+        return flyGain;
+    }
 
-	public void setFlyGain(int flyGain) {
-		this.flyGain = flyGain;
-	}
-	
-	public void resetGains() {
-		this.jumpGain = DEFAULT_JUMPGAIN;
-		this.flyGain = DEFAULT_FLYGAIN;		
-		freeJumpMode = false;
-	}
-	
+    public void setFlyGain(int flyGain) {
+        this.flyGain = flyGain;
+    }
+
+    public void resetGains() {
+        this.jumpGain = DEFAULT_JUMPGAIN;
+        this.flyGain = DEFAULT_FLYGAIN;
+        this.gravityMultiplier = 1f;
+        this.freeJumpMode = false;
+        if (!isLanded) {
+            acceleration.y = baseGravity;
+        }
+    }
+
     public boolean isFreeJumpMode() {
-		return freeJumpMode;
-	}
+        return freeJumpMode;
+    }
 
-	public void setFreeJumpMode(boolean freeJumpMode) {
-		this.freeJumpMode = freeJumpMode;
-	}
+    public void setFreeJumpMode(boolean freeJumpMode) {
+        this.freeJumpMode = freeJumpMode;
+    }
 
-	
-	
 }

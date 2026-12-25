@@ -10,6 +10,9 @@ public class GamePrefs {
     private static final String KEY_LAST_SCORE = "lastScore";
     private static final String KEY_SOUND = "sound";
     private static final String KEY_INTRO_PLAYED = "introPlayed";
+    private static final String KEY_FURTHEST_COUNTRY = "furthestCountry";
+    private static final String KEY_FURTHEST_FLOOR = "furthestFloor";
+    private static final String KEY_VICTORIES = "victoriesCount";
 
     private final Preferences prefs;
 
@@ -26,6 +29,18 @@ public class GamePrefs {
         }
         if (!prefs.contains(KEY_INTRO_PLAYED)) {
             prefs.putBoolean(KEY_INTRO_PLAYED, false);
+            changed = true;
+        }
+        if (!prefs.contains(KEY_FURTHEST_COUNTRY)) {
+            prefs.putInteger(KEY_FURTHEST_COUNTRY, 0);
+            changed = true;
+        }
+        if (!prefs.contains(KEY_FURTHEST_FLOOR)) {
+            prefs.putInteger(KEY_FURTHEST_FLOOR, 0);
+            changed = true;
+        }
+        if (!prefs.contains(KEY_VICTORIES)) {
+            prefs.putInteger(KEY_VICTORIES, 0);
             changed = true;
         }
         if (changed) {
@@ -70,6 +85,37 @@ public class GamePrefs {
 
     public void setIntroPlayed(boolean played) {
         prefs.putBoolean(KEY_INTRO_PLAYED, played);
+        prefs.flush();
+    }
+
+    public int getFurthestCountry() {
+        return prefs.getInteger(KEY_FURTHEST_COUNTRY, 0);
+    }
+
+    public void setFurthestCountry(int countryIndex) {
+        if (countryIndex > getFurthestCountry()) {
+            prefs.putInteger(KEY_FURTHEST_COUNTRY, countryIndex);
+            prefs.flush();
+        }
+    }
+
+    public int getFurthestFloor() {
+        return prefs.getInteger(KEY_FURTHEST_FLOOR, 0);
+    }
+
+    public void setFurthestFloor(int floor) {
+        if (floor > getFurthestFloor()) {
+            prefs.putInteger(KEY_FURTHEST_FLOOR, floor);
+            prefs.flush();
+        }
+    }
+
+    public int getVictoriesCount() {
+        return prefs.getInteger(KEY_VICTORIES, 0);
+    }
+
+    public void incrementVictories() {
+        prefs.putInteger(KEY_VICTORIES, getVictoriesCount() + 1);
         prefs.flush();
     }
 
