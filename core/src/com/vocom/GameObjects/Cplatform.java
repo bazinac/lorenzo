@@ -12,9 +12,11 @@ public class Cplatform extends Scrollable {
     private boolean isMet = false;
     private int floorNumber = 0;
     private boolean borderCloud = false;
+    private int baseWidth;
 
     public Cplatform(float x, float y, int width, float scrollSpeed, int floorNumber, boolean borderCloud) {
         super(x, y, width, PLATFORM_HEIGHT, scrollSpeed);
+        this.baseWidth = width;
         this.body = new Rectangle(x, y, width, PLATFORM_HEIGHT);
         this.floorNumber = floorNumber;
         this.borderCloud = borderCloud;
@@ -29,12 +31,23 @@ public class Cplatform extends Scrollable {
     public void reset(float newX, float newY, int newWidth, float scrollSpeed, int floorNumber, boolean borderCloud) {
         super.reset(newX);
         this.position.y = newY;
+        this.baseWidth = newWidth;
         this.width = newWidth;
         this.velocity.set(scrollSpeed, 0f);
         this.floorNumber = floorNumber;
         this.borderCloud = borderCloud;
         this.isMet = false;
         this.body.set(position.x, position.y, width, PLATFORM_HEIGHT);
+    }
+
+    public void setWidthMultiplier(float multiplier) {
+        int scaled = Math.max(80, Math.round(baseWidth * multiplier));
+        this.width = scaled;
+        this.body.set(position.x, position.y, scaled, PLATFORM_HEIGHT);
+    }
+
+    public int getBaseWidth() {
+        return baseWidth;
     }
 
     public void resetScrollSpeed(int scrollSpeed) {

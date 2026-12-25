@@ -251,6 +251,20 @@ public class Lorenzo {
         velocity.y = 225;
     }
 
+    public void boostUp(float upwardVelocity) {
+        isLanded = false;
+        isJumped = true;
+        isFlying = true;
+        coyoteTimer = 0f;
+        velocity.y = upwardVelocity;
+    }
+
+    public void clampBottom(float maxY) {
+        if (position.y > maxY) {
+            position.y = maxY;
+        }
+    }
+
     public void onRestart() {
         rotation = 0;
         position.set(defPosition);

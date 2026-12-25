@@ -195,7 +195,6 @@ public class GameRenderer {
             drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawPauseButton();
-            drawCountryBanner(currCfg);
         } else if (myWorld.isReady()) {
             drawPlatforms(currCfg);
             drawLorenzoReady(runTime);
@@ -203,7 +202,6 @@ public class GameRenderer {
             drawScoreCoin();
             drawLardJar(lorenzo.getLardLevel());
             drawGoAnnouncement();
-            drawCountryBanner(currCfg);
         } else if (myWorld.isPaused()) {
             drawPlatforms(currCfg);
             drawLorenzoPaused(runTime);
@@ -227,11 +225,61 @@ public class GameRenderer {
 
         batcher.end();
 
-        if (currCfg.ambientParticles != AmbientParticles.NONE && myWorld.isRunning()) {
-            drawAmbientParticles(delta, currCfg.ambientParticles);
+        if (myWorld.isRunning()) {
+            AmbientParticles activeParticles = currCfg.ambientParticles;
+            float particleSpeedMult = 1f;
+            if (myWorld.isSpecialActive()) {
+                SpecialEffectType st = myWorld.getActiveSpecialType();
+                if (st == SpecialEffectType.IRON_STOMACH) {
+                    activeParticles = AmbientParticles.SNOW;
+                    particleSpeedMult = 1.9f;
+                } else if (st == SpecialEffectType.ZEN_BLOSSOM) {
+                    activeParticles = AmbientParticles.SAKURA;
+                    particleSpeedMult = 2.0f;
+                }
+            }
+            if (activeParticles != AmbientParticles.NONE) {
+                drawAmbientParticles(delta, activeParticles, particleSpeedMult);
+            }
+            if (myWorld.isSpecialActive()) {
+                drawSpecialVisualFx(runTime);
+            }
         }
 
         drawJourneyProgressBar(currCfg);
+
+        boolean showBanner = (myWorld.isRunning() || myWorld.isReady()) && myWorld.getBannerTimer() > 0f;
+        boolean showBorderFade = myWorld.isRunning() && myWorld.getBorderFadeTimer() > 0f;
+        boolean showSpecialHud = myWorld.isRunning() && myWorld.isSpecialActive();
+        if (showBorderFade || showBanner || showSpecialHud) {
+            Gdx.gl.glEnable(GL20.GL_BLEND);
+            Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+            shapeRenderer.begin(ShapeType.Filled);
+            if (showBorderFade) {
+                drawBorderFadeOverlay(currCfg);
+            }
+            if (showBanner) {
+                drawCountryBannerFlag(currCfg);
+            }
+            if (showSpecialHud) {
+                drawActiveSpecialHudBar(showBanner);
+            }
+            shapeRenderer.end();
+            Gdx.gl.glDisable(GL20.GL_BLEND);
+        }
+
+        if (showBanner || showSpecialHud) {
+            batcher.begin();
+            batcher.enableBlending();
+            if (showBanner) {
+                drawCountryBanner(currCfg);
+            }
+            if (showSpecialHud) {
+                drawActiveSpecialHudText(showBanner);
+            }
+            batcher.end();
+        }
+
         drawTransition(delta);
     }
 
@@ -291,7 +339,7 @@ public class GameRenderer {
         }
     }
 
-    private void drawAmbientParticles(float delta, AmbientParticles mode) {
+    private void drawAmbientParticles(float delta, AmbientParticles mode, float speedMult) {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
@@ -302,8 +350,8 @@ public class GameRenderer {
         }
 
         for (int i = 0; i < PARTICLE_COUNT; i++) {
-            pY[i] += pSpeed[i] * delta;
-            pX[i] -= (mode == AmbientParticles.SAKURA ? 95f : 55f) * delta;
+            pY[i] += pSpeed[i] * speedMult * delta;
+            pX[i] -= (mode == AmbientParticles.SAKURA ? 95f : 55f) * speedMult * delta;
             if (pY[i] > gameHeight) {
                 pY[i] = -8f;
                 pX[i] = r.nextFloat() * gameWidth;
@@ -320,6 +368,109 @@ public class GameRenderer {
         }
         shapeRenderer.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void drawSpecialVisualFx(float runTime) {
+        SpecialEffectType type = myWorld.getActiveSpecialType();
+        float lx = lorenzo.getX() + lorenzo.getWidth() * 0.5f;
+        float ly = lorenzo.getY() + lorenzo.getHeight() * 0.5f;
+        float pulse = (float) Math.sin(runTime * 7f);
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+
+        if (type == SpecialEffectType.AEGEAN_MAGNET) {
+            shapeRenderer.setColor(0.45f, 0.88f, 1f, 0.14f);
+            shapeRenderer.circle(lx, ly, 92f + pulse * 10f, 32);
+            shapeRenderer.setColor(0.45f, 0.88f, 1f, 0.22f);
+            shapeRenderer.circle(lx, ly, 66f - pulse * 6f, 28);
+        } else if (type == SpecialEffectType.CAFFEINE_FOCUS) {
+            shapeRenderer.setColor(0.24f, 0.12f, 0.05f, 0.28f);
+            shapeRenderer.rect(0, 0, gameWidth, 18f);
+            shapeRenderer.rect(0, gameHeight - 18f, gameWidth, 18f);
+            shapeRenderer.rect(0, 0, 18f, gameHeight);
+            shapeRenderer.rect(gameWidth - 18f, 0, 18f, gameHeight);
+        } else if (type == SpecialEffectType.IRON_STOMACH) {
+            shapeRenderer.setColor(0.72f, 0.90f, 1f, 0.24f);
+            shapeRenderer.circle(lx, ly, 76f + pulse * 5f, 32);
+        } else if (type == SpecialEffectType.SPICY_JETPACK) {
+            for (int i = 0; i < 4; i++) {
+                float ox = -24f - i * 18f;
+                float oy = 16f + (float) Math.sin(runTime * 18f + i) * 7f;
+                shapeRenderer.setColor(1f, 0.36f + i * 0.12f, 0.08f, 0.65f - i * 0.12f);
+                shapeRenderer.circle(lx + ox, ly + oy, 16f - i * 2.5f, 12);
+            }
+        } else if (type == SpecialEffectType.CLOUD_CUSHION) {
+            shapeRenderer.setColor(1f, 0.88f, 0.45f, 0.18f);
+            shapeRenderer.circle(lx, ly + 10f, 78f + pulse * 6f, 28);
+            for (int i = 0; i < 5; i++) {
+                float wx = ((i * 210f) + runTime * 40f) % gameWidth;
+                float wy = gameHeight - ((runTime * 150f + i * 140f) % gameHeight);
+                shapeRenderer.setColor(1f, 0.94f, 0.65f, 0.28f);
+                shapeRenderer.rect(wx, wy, 4f, 26f);
+            }
+        } else if (type == SpecialEffectType.DRAGON_ROCKET) {
+            shapeRenderer.setColor(1f, 0.82f, 0.15f, 0.52f);
+            shapeRenderer.rect(0, gameHeight - 16f, gameWidth, 8f);
+            for (int i = 0; i < 5; i++) {
+                float ox = -28f - i * 20f;
+                float oy = (float) Math.sin(runTime * 22f + i * 1.4f) * 10f;
+                shapeRenderer.setColor(1f, i % 2 == 0 ? 0.22f : 0.82f, 0.10f, 0.72f - i * 0.11f);
+                shapeRenderer.circle(lx + ox, ly + oy, 14f - i * 1.8f, 10);
+            }
+        } else if (type == SpecialEffectType.SUPRA_FEAST) {
+            shapeRenderer.setColor(0.95f, 0.65f, 0.72f, 0.18f);
+            shapeRenderer.circle(lx, ly, 72f + pulse * 7f, 28);
+        }
+
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void drawActiveSpecialHudBar(boolean bannerVisible) {
+        float barW = 300f;
+        float barH = 32f;
+        float x = (gameWidth - barW) * 0.5f;
+        float y = bannerVisible ? 216f : 12f;
+        float frac = myWorld.getSpecialDuration() > 0f
+                ? clamp01(myWorld.getSpecialTimer() / myWorld.getSpecialDuration())
+                : 0f;
+
+        shapeRenderer.setColor(0.06f, 0.08f, 0.12f, 0.78f);
+        shapeRenderer.rect(x, y, barW, barH);
+
+        String hex = myWorld.getActiveSpecialTintHex();
+        if (hex != null) {
+            parseHexColor(hex, specialColor);
+        } else {
+            specialColor.set(1f, 0.85f, 0.3f, 1f);
+        }
+        shapeRenderer.setColor(specialColor.r, specialColor.g, specialColor.b, 0.92f);
+        shapeRenderer.rect(x + 3f, y + barH - 8f, (barW - 6f) * frac, 5f);
+    }
+
+    private void drawActiveSpecialHudText(boolean bannerVisible) {
+        SpecialEffectType type = myWorld.getActiveSpecialType();
+        if (type == SpecialEffectType.NONE) {
+            return;
+        }
+        float barW = 300f;
+        float x = (gameWidth - barW) * 0.5f;
+        float y = bannerVisible ? 216f : 12f;
+        String text = type.label;
+        if (type == SpecialEffectType.NEON_COMBO && myWorld.getSpecialComboCount() > 0) {
+            text = text + " X" + myWorld.getSpecialComboCount();
+        }
+        int secs = Math.max(0, (int) Math.ceil(myWorld.getSpecialTimer()));
+        text = text + " " + secs + "S";
+
+        assets.fontUpheaval.getData().setScale(0.62f);
+        glyphLayout.setText(assets.fontUpheaval, text);
+        float tx = x + (barW - glyphLayout.width) * 0.5f;
+        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+        assets.fontUpheaval.draw(batcher, text, tx, y + 6f);
+        assets.fontUpheaval.getData().setScale(1f);
     }
 
     private void drawGoAnnouncement() {
@@ -375,7 +526,18 @@ public class GameRenderer {
     }
 
     private void drawPlatforms(CountryConfig cfg) {
-        cloudTint.set(cfg.platformTintR, cfg.platformTintG, cfg.platformTintB, 1f);
+        if (myWorld.isSpecialActive() && myWorld.getActiveSpecialType() == SpecialEffectType.NEON_COMBO) {
+            float flip = (float) Math.sin(myWorld.getSpecialTimer() * 8f);
+            if (flip >= 0f) {
+                cloudTint.set(0.35f, 0.96f, 1f, 1f);
+            } else {
+                cloudTint.set(1f, 0.36f, 0.88f, 1f);
+            }
+        } else if (myWorld.isSpecialActive() && myWorld.getActiveSpecialType() == SpecialEffectType.CLOUD_CUSHION) {
+            cloudTint.set(1f, 0.93f, 0.65f, 1f);
+        } else {
+            cloudTint.set(cfg.platformTintR, cfg.platformTintG, cfg.platformTintB, 1f);
+        }
         batcher.setColor(cloudTint);
         Cplatform[] platforms = scroller.getPlatforms();
         for (int i = 0; i < platforms.length; i++) {
@@ -537,10 +699,10 @@ public class GameRenderer {
         shapeRenderer.end();
     }
 
-    private void drawCountryBanner(CountryConfig cfg) {
+    private float getBannerAlpha() {
         float timer = myWorld.getBannerTimer();
         if (timer <= 0f) {
-            return;
+            return 0f;
         }
         float alpha = 1f;
         if (timer < 0.6f) {
@@ -548,16 +710,74 @@ public class GameRenderer {
         } else if (timer > GameWorld.BANNER_DURATION - 0.35f) {
             alpha = (GameWorld.BANNER_DURATION - timer) / 0.35f;
         }
-        alpha = clamp01(alpha);
+        return clamp01(alpha);
+    }
+
+    private void drawBorderFadeOverlay(CountryConfig cfg) {
+        float timer = myWorld.getBorderFadeTimer();
+        if (timer <= 0f) {
+            return;
+        }
+        float t = 1f - clamp01(timer / GameWorld.BORDER_FADE_DURATION);
+        float peak = 0.60f;
+        float alpha;
+        if (t < 0.28f) {
+            alpha = peak * Interpolation.pow2Out.apply(t / 0.28f);
+        } else if (t < 0.42f) {
+            alpha = peak;
+        } else {
+            alpha = peak * (1f - Interpolation.pow2In.apply((t - 0.42f) / 0.58f));
+        }
+
+        float rCol = lerp(0.06f, cfg.skyR, 0.25f);
+        float gCol = lerp(0.08f, cfg.skyG, 0.25f);
+        float bCol = lerp(0.14f, cfg.skyB, 0.25f);
+        shapeRenderer.setColor(rCol, gCol, bCol, clamp01(alpha));
+        shapeRenderer.rect(0, 0, gameWidth, gameHeight);
+    }
+
+    private void drawCountryBannerFlag(CountryConfig cfg) {
+        float timer = myWorld.getBannerTimer();
+        float alpha = getBannerAlpha();
+        if (alpha <= 0.01f) {
+            return;
+        }
+        float elapsed = GameWorld.BANNER_DURATION - timer;
+        float pop = elapsed < 0.35f
+                ? 0.90f + 0.10f * Interpolation.pow2Out.apply(elapsed / 0.35f)
+                : 1f;
+        float w = 168f * pop;
+        float h = 108f * pop;
+        float x = (gameWidth - w) * 0.5f;
+        float y = 94f + (108f - h) * 0.5f;
+        CountryFlagRenderer.drawFlag(shapeRenderer, cfg.id, x, y, w, h, alpha);
+    }
+
+    private void drawCountryBanner(CountryConfig cfg) {
+        float alpha = getBannerAlpha();
+        if (alpha <= 0.01f) {
+            return;
+        }
 
         String title = "COUNTRY " + (cfg.index + 1) + "/10: " + cfg.displayName;
         String sub = cfg.bannerSubtitle + " (" + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " KM)";
 
-        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
         assets.fontUpheaval.getData().setScale(1.05f);
-        assets.fontUpheaval.draw(batcher, title, gameWidth / 2f - 175f, 38f);
+        glyphLayout.setText(assets.fontUpheaval, title);
+        float tx = (gameWidth - glyphLayout.width) * 0.5f;
+        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.55f);
+        assets.fontUpheaval.draw(batcher, title, tx + 2f, 34f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
+        assets.fontUpheaval.draw(batcher, title, tx, 32f);
+
         assets.fontUpheaval.getData().setScale(0.75f);
-        assets.fontUpheaval.draw(batcher, sub, gameWidth / 2f - 155f, 72f);
+        glyphLayout.setText(assets.fontUpheaval, sub);
+        float sx = (gameWidth - glyphLayout.width) * 0.5f;
+        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.55f);
+        assets.fontUpheaval.draw(batcher, sub, sx + 2f, 66f);
+        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
+        assets.fontUpheaval.draw(batcher, sub, sx, 64f);
+
         assets.fontUpheaval.getData().setScale(1f);
         assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
     }

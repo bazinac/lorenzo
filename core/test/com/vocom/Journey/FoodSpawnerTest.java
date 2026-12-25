@@ -80,4 +80,32 @@ class FoodSpawnerTest {
         assertEquals(0, specialsWhileActive);
     }
 
+    @Test
+    void noSpecialFoodSpawnsInPreTransitionBufferAcrossAllCountries() {
+        JourneyConfig journey = JourneyConfig.createDefault();
+        int maxSafeFloorInCountry = JourneyConfig.FLOORS_PER_COUNTRY - FoodSpawner.PRE_TRANSITION_SPECIAL_BUFFER;
+
+        for (long seed = 1L; seed <= 5L; seed++) {
+            FoodSpawner spawner = new FoodSpawner(new Random(seed * 31L));
+            int totalSpecials = 0;
+            for (int floor = 1; floor <= JourneyConfig.TOTAL_FLOORS; floor++) {
+                CountryConfig cfg = journey.getCountryForFloor(floor);
+                int floorInCountry = ((floor - 1) % JourneyConfig.FLOORS_PER_COUNTRY) + 1;
+                boolean breather = (floorInCountry == 1 || floorInCountry == JourneyConfig.FLOORS_PER_COUNTRY);
+                PairPlacement pair = spawner.nextPair(cfg, floor, 400f, 1200f, 400f,
+                        cfg.platformWidth, cfg.platformGap, breather, floor >= 498, false);
+
+                boolean onSpecial = FoodRegistry.get(pair.onPlatform.kind).effectType == EffectType.SPECIAL;
+                boolean airSpecial = FoodRegistry.get(pair.aerial.kind).effectType == EffectType.SPECIAL;
+                if (floorInCountry > maxSafeFloorInCountry) {
+                    assertFalse(onSpecial, "Special spawned on platform near transition at floor " + floor);
+                    assertFalse(airSpecial, "Special spawned in air near transition at floor " + floor);
+                }
+                if (onSpecial) totalSpecials++;
+                if (airSpecial) totalSpecials++;
+            }
+            assertTrue(totalSpecials >= 10, "Expected specials to still spawn in safe zones, got " + totalSpecials);
+        }
+    }
+
 }

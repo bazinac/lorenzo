@@ -299,8 +299,16 @@ public class GameAssets implements Disposable {
     }
 
     public Music getCountryMusic(String musicPath) {
+        return getMusicOrFallback(musicPath, balticLevity);
+    }
+
+    public Music getSpecialMusic(String musicPath) {
+        return getMusicOrFallback(musicPath, beerMusic);
+    }
+
+    private Music getMusicOrFallback(String musicPath, Music fallback) {
         if (musicPath == null || musicPath.isEmpty()) {
-            return balticLevity;
+            return fallback;
         }
         Music cached = musicCache.get(musicPath);
         if (cached != null) {
@@ -318,8 +326,8 @@ public class GameAssets implements Disposable {
                 return loaded;
             }
         }
-        musicCache.put(musicPath, balticLevity);
-        return balticLevity;
+        musicCache.put(musicPath, fallback);
+        return fallback;
     }
 
     public TextureRegion getFoodRegion(Food.Kind kind) {

@@ -58,53 +58,53 @@ public final class FoodRegistry {
         put(Kind.BAKLAVA, EffectType.BONUS, 8, Kind.CAKE);
         put(Kind.MOUSSAKA, EffectType.BONUS, 8, Kind.BEEF);
         put(Kind.OLIVES, EffectType.NEUTRAL, 2, Kind.ALMOND);
-        put(Kind.OUZO, EffectType.SPECIAL, 14, SpecialEffectType.BREW, "#68B6D8", Kind.BEER);
+        put(Kind.OUZO, EffectType.SPECIAL, 14, SpecialEffectType.AEGEAN_MAGNET, "#68B6D8", Kind.BEER);
 
         // Turkey
         put(Kind.DONER_KEBAB, EffectType.BONUS, 9, Kind.BURGER);
         put(Kind.BOREK, EffectType.BONUS, 7, Kind.PIZZA);
         put(Kind.LOKUM, EffectType.BONUS, 7, Kind.GUMMI);
         put(Kind.SIMIT, EffectType.NEUTRAL, 3, Kind.BREAD);
-        put(Kind.TURKISH_COFFEE, EffectType.SPECIAL, 8, SpecialEffectType.RUSH, "#A85D32", Kind.AMANITA);
+        put(Kind.TURKISH_COFFEE, EffectType.SPECIAL, 8, SpecialEffectType.CAFFEINE_FOCUS, "#A85D32", Kind.AMANITA);
 
         // Georgia
         put(Kind.KHACHAPURI, EffectType.BONUS, 9, Kind.PIZZA);
         put(Kind.KHINKALI, EffectType.BONUS, 8, Kind.BEEF);
         put(Kind.CHURCHKHELA, EffectType.BONUS, 7, Kind.CHOCO);
-        put(Kind.QVEVRI_WINE, EffectType.SPECIAL, 14, SpecialEffectType.BREW, "#8C2D46", Kind.BEER);
+        put(Kind.QVEVRI_WINE, EffectType.SPECIAL, 14, SpecialEffectType.SUPRA_FEAST, "#8C2D46", Kind.BEER);
 
         // Russia
         put(Kind.PELMENI, EffectType.BONUS, 9, Kind.BEEF);
         put(Kind.BLINI, EffectType.BONUS, 8, Kind.CAKE);
         put(Kind.PIROZHKI, EffectType.BONUS, 7, Kind.BREAD);
         put(Kind.BORSCHT, EffectType.NEUTRAL, 3, Kind.TOMATO);
-        put(Kind.VODKA, EffectType.SPECIAL, 15, SpecialEffectType.WARMTH, "#5B9BD5", Kind.BEER);
+        put(Kind.VODKA, EffectType.SPECIAL, 15, SpecialEffectType.IRON_STOMACH, "#5B9BD5", Kind.BEER);
 
         // India
         put(Kind.SAMOSA, EffectType.BONUS, 8, Kind.FRIES);
         put(Kind.BUTTER_CHICKEN, EffectType.BONUS, 9, Kind.CHICKEN);
         put(Kind.GULAB_JAMUN, EffectType.BONUS, 8, Kind.CAKE);
         put(Kind.NAAN, EffectType.NEUTRAL, 4, Kind.BREAD);
-        put(Kind.CHILI_MASALA, EffectType.SPECIAL, 7, SpecialEffectType.RUSH, "#E85D2A", Kind.AMANITA);
+        put(Kind.CHILI_MASALA, EffectType.SPECIAL, 7, SpecialEffectType.SPICY_JETPACK, "#E85D2A", Kind.AMANITA);
 
         // Nepal
         put(Kind.MOMOS, EffectType.BONUS, 8, Kind.CHICKEN);
         put(Kind.SEL_ROTI, EffectType.BONUS, 7, Kind.CAKE);
         put(Kind.DAL_BHAT, EffectType.NEUTRAL, 4, Kind.RICE);
-        put(Kind.YAK_BUTTER_TEA, EffectType.SPECIAL, 14, SpecialEffectType.WARMTH, "#D9A441", Kind.BEER);
+        put(Kind.YAK_BUTTER_TEA, EffectType.SPECIAL, 14, SpecialEffectType.CLOUD_CUSHION, "#D9A441", Kind.BEER);
 
         // China
         put(Kind.BAOZI, EffectType.BONUS, 8, Kind.BREAD);
         put(Kind.PEKING_DUCK, EffectType.BONUS, 10, Kind.CHICKEN);
         put(Kind.MOONCAKE, EffectType.BONUS, 8, Kind.CAKE);
         put(Kind.SPRING_ROLLS, EffectType.BONUS, 7, Kind.FRIES);
-        put(Kind.BAIJIU, EffectType.SPECIAL, 7, SpecialEffectType.RUSH, "#C93B3B", Kind.AMANITA);
+        put(Kind.BAIJIU, EffectType.SPECIAL, 7, SpecialEffectType.DRAGON_ROCKET, "#C93B3B", Kind.AMANITA);
 
         // South Korea
         put(Kind.TTEOKBOKKI, EffectType.BONUS, 8, Kind.WURST);
         put(Kind.CORN_DOG, EffectType.BONUS, 9, Kind.WURST);
         put(Kind.HOTTEOK, EffectType.BONUS, 8, Kind.CAKE);
-        put(Kind.SOJU, EffectType.SPECIAL, 14, SpecialEffectType.BREW, "#4EA874", Kind.BEER);
+        put(Kind.SOJU, EffectType.SPECIAL, 14, SpecialEffectType.NEON_COMBO, "#4EA874", Kind.BEER);
 
         // Japan
         put(Kind.RAMEN, EffectType.BONUS, 10, Kind.SPAGHETTI);
@@ -112,7 +112,7 @@ public final class FoodRegistry {
         put(Kind.TAKOYAKI, EffectType.BONUS, 8, Kind.FISH);
         put(Kind.MOCHI, EffectType.BONUS, 7, Kind.GUMMI);
         put(Kind.ONIGIRI, EffectType.NEUTRAL, 3, Kind.RICE);
-        put(Kind.SAKE, EffectType.SPECIAL, 15, SpecialEffectType.BREW, "#F2B6C6", Kind.BEER);
+        put(Kind.SAKE, EffectType.SPECIAL, 15, SpecialEffectType.ZEN_BLOSSOM, "#F2B6C6", Kind.BEER);
     }
 
     private FoodRegistry() {

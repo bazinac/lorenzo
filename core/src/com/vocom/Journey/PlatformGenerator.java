@@ -56,7 +56,7 @@ public class PlatformGenerator {
         } else {
             int maxUp = isFinalApproach ? FINAL_APPROACH_MAX_UP : cfg.maxUp;
             int maxDown = isFinalApproach ? FINAL_APPROACH_MAX_DOWN : cfg.maxDown;
-            float minStep = isFinalApproach ? 30f : (65f + cfg.index * 3.5f);
+            float minStep = isFinalApproach ? 30f : (85f + cfg.index * 2.2f);
 
             float roomUp = Math.max(0f, prevY - cfg.yMin);
             float roomDown = Math.max(0f, cfg.yMax - prevY);

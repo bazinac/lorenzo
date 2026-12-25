@@ -13,6 +13,8 @@ public interface GameAudio {
     void stopBeerMusic();
     void playAmanitaMusic();
     void stopAmanitaMusic();
+    void playSpecialMusic(String musicPath);
+    void stopSpecialMusic();
     void playFlySound();
     void playDeathSound();
     void playBonusSound();

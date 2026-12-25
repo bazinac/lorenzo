@@ -76,17 +76,102 @@ class GameWorldTest {
     }
 
     @Test
-    void russiaVodkaSpecialTriggersWarmthEffect() {
+    void russiaVodkaSpecialTriggersIronStomachEffect() {
         world.start();
         world.addFloorsForTest(200);
         assertEquals("RUSSIA", world.getCurrentCountry().displayName);
 
-        world.handleSpecialEffect(SpecialEffectType.WARMTH, "#5B9BD5");
+        world.handleSpecialEffect(SpecialEffectType.IRON_STOMACH, "#5B9BD5");
         assertTrue(world.isSpecialActive());
-        assertEquals(SpecialEffectType.WARMTH, world.getActiveSpecialType());
+        assertEquals(SpecialEffectType.IRON_STOMACH, world.getActiveSpecialType());
         assertTrue(world.getLorenzo().isFreeJumpMode());
-        assertEquals(0.78f, world.getLorenzo().getGravityMultiplier(), 0.001f);
-        assertEquals(Math.round(world.getCurrentCountry().scrollSpeed * 0.90f), world.getScroller().scrollSpeed);
+        assertEquals(0.72f, world.getLorenzo().getGravityMultiplier(), 0.001f);
+        assertEquals(Math.round(world.getCurrentCountry().scrollSpeed * 0.92f), world.getScroller().scrollSpeed);
+        assertEquals("data/special_vodka.mp3", audio.lastSpecialMusic);
+
+        // Eating a malus during IRON_STOMACH smashes it for +3 lard instead of damage
+        clearAllFoods();
+        int lardBefore = world.getLorenzo().getLardLevel();
+        Food malus = world.getScroller().getOnPlatformFoods()[0];
+        malus.spawn(world.getLorenzo().getX() + 10f, world.getLorenzo().getY() + 10f, 0f, Kind.BROCCOLI);
+        world.update(0.016f);
+        assertEquals(Math.min(120, lardBefore + 3), world.getLorenzo().getLardLevel());
+        assertTrue(world.getLastEatenText().contains("SMASH!"));
+    }
+
+    @Test
+    void regionalSpecialsExecuteUniqueMechanicsAndCustomMusic() {
+        world.start();
+
+        // 1. CAFFEINE_FOCUS: 0.75x bullet-time + custom music
+        int baseSpeed = world.getCurrentCountry().scrollSpeed;
+        world.handleSpecialEffect(SpecialEffectType.CAFFEINE_FOCUS, "#A85D32");
+        assertEquals(Math.round(baseSpeed * 0.75f), world.getScroller().scrollSpeed);
+        assertEquals("data/special_coffee.mp3", audio.lastSpecialMusic);
+
+        // 2. CLOUD_CUSHION: expands platform width by 1.35x and restores cleanly
+        int origBaseWidth = world.getScroller().getPlatforms()[1].getBaseWidth();
+        world.handleSpecialEffect(SpecialEffectType.CLOUD_CUSHION, "#D9A441");
+        assertEquals(Math.round(origBaseWidth * 1.35f), world.getScroller().getPlatforms()[1].getWidth());
+        assertEquals("data/special_tea.mp3", audio.lastSpecialMusic);
+
+        // 3. SUPRA_FEAST: doubles bonus lard and neutralizes malus
+        clearAllFoods();
+        world.getLorenzo().setLardLevel(50);
+        world.handleSpecialEffect(SpecialEffectType.SUPRA_FEAST, "#8C2D46");
+        assertEquals(origBaseWidth, world.getScroller().getPlatforms()[1].getWidth());
+        world.getScroller().getOnPlatformFoods()[0].spawn(
+                world.getLorenzo().getX() + 10f, world.getLorenzo().getY() + 10f, 0f, Kind.KHACHAPURI);
+        world.update(0.016f);
+        assertEquals(50 + 18, world.getLorenzo().getLardLevel());
+        assertTrue(world.getLastEatenText().contains("(2X)"));
+
+        // Malus becomes +0 SAFE
+        world.getScroller().getOnPlatformFoods()[0].spawn(
+                world.getLorenzo().getX() + 10f, world.getLorenzo().getY() + 10f, 0f, Kind.BROCCOLI);
+        world.update(0.016f);
+        assertEquals(68, world.getLorenzo().getLardLevel());
+        assertTrue(world.getLastEatenText().contains("SAFE"));
+
+        // 4. NEON_COMBO: stacks bonus lard on consecutive good pickups and resets on malus
+        clearAllFoods();
+        world.getLorenzo().setLardLevel(40);
+        world.handleSpecialEffect(SpecialEffectType.NEON_COMBO, "#4EA874");
+        world.getScroller().getOnPlatformFoods()[0].spawn(
+                world.getLorenzo().getX() + 10f, world.getLorenzo().getY() + 10f, 0f, Kind.BEEF); // 7 + 2 = 9
+        world.update(0.016f);
+        assertEquals(1, world.getSpecialComboCount());
+        assertEquals(49, world.getLorenzo().getLardLevel());
+        world.getScroller().getOnPlatformFoods()[0].spawn(
+                world.getLorenzo().getX() + 10f, world.getLorenzo().getY() + 10f, 0f, Kind.BEEF); // 7 + 4 = 11
+        world.update(0.016f);
+        assertEquals(2, world.getSpecialComboCount());
+        assertEquals(60, world.getLorenzo().getLardLevel());
+        world.getScroller().getOnPlatformFoods()[0].spawn(
+                world.getLorenzo().getX() + 10f, world.getLorenzo().getY() + 10f, 0f, Kind.BROCCOLI);
+        world.update(0.016f);
+        assertEquals(0, world.getSpecialComboCount());
+
+        // 5. AEGEAN_MAGNET: pulls nearby bonus food closer toward Lorenzo
+        clearAllFoods();
+        world.handleSpecialEffect(SpecialEffectType.AEGEAN_MAGNET, "#68B6D8");
+        Food bonus = world.getScroller().getAerialFoods()[0];
+        bonus.spawn(world.getLorenzo().getX() + 160f, world.getLorenzo().getY() + 20f, 0f, Kind.GYROS);
+        float startX = bonus.getX();
+        world.update(0.05f);
+        assertTrue(bonus.getX() < startX, "Expected AEGEAN_MAGNET to pull GYROS closer");
+
+        // 6. ZEN_BLOSSOM: slows to 0.82x and plays custom sake music
+        world.handleSpecialEffect(SpecialEffectType.ZEN_BLOSSOM, "#F2B6C6");
+        assertEquals(Math.round(baseSpeed * 0.82f), world.getScroller().scrollSpeed);
+        assertEquals("data/special_sake.mp3", audio.lastSpecialMusic);
+    }
+
+    private void clearAllFoods() {
+        for (int i = 0; i < world.getScroller().getOnPlatformFoods().length; i++) {
+            world.getScroller().getOnPlatformFoods()[i].forceNothing();
+            world.getScroller().getAerialFoods()[i].forceNothing();
+        }
     }
 
     @Test
@@ -213,10 +298,43 @@ class GameWorldTest {
         assertEquals(0f, world.getLastEatenTimer(), 0.001f);
     }
 
+    @Test
+    void crossingCountryBorderImmediatelyEndsActiveSpecialAndStartsBorderFade() {
+        world.start();
+        world.handleSpecialEffect(SpecialEffectType.BREW, "#C07C3B");
+        assertTrue(world.isSpecialActive());
+        assertTrue(world.getLorenzo().isFreeJumpMode());
+
+        // Advance to floor 50 -> Greece border
+        world.addFloorsForTest(50);
+
+        assertEquals(1, world.getCurrentCountryIndex());
+        assertEquals("GREECE", world.getCurrentCountry().displayName);
+        assertFalse(world.isSpecialActive());
+        assertEquals(SpecialEffectType.NONE, world.getActiveSpecialType());
+        assertFalse(world.getLorenzo().isFreeJumpMode());
+        assertEquals(1f, world.getLorenzo().getGravityMultiplier(), 0.001f);
+        assertEquals(world.getCurrentCountry().scrollSpeed, world.getScroller().scrollSpeed);
+        assertTrue(audio.beerMusicStopped);
+        assertTrue(audio.amanitaMusicStopped);
+        assertEquals("data/music_greece.mp3", audio.lastCrossfadeMusic);
+        assertEquals(GameWorld.BORDER_FADE_DURATION, world.getBorderFadeTimer(), 0.001f);
+
+        // Ensure border fade decays cleanly back to 0
+        for (int i = 0; i < 20; i++) {
+            world.update(0.1f);
+        }
+        assertEquals(0f, world.getBorderFadeTimer(), 0.001f);
+    }
+
     private static class RecordingAudio implements GameAudio {
         int deathSounds = 0;
         boolean balticStopped = false;
         boolean allMusicStopped = false;
+        boolean beerMusicStopped = false;
+        boolean amanitaMusicStopped = false;
+        boolean specialMusicStopped = false;
+        String lastSpecialMusic = null;
         int stopAllMusicCalls = 0;
         String startedCountryMusic = null;
         String lastCrossfadeMusic = null;
@@ -244,9 +362,11 @@ class GameWorldTest {
         @Override public void startLittleFaith() {}
         @Override public void stopLittleFaith() {}
         @Override public void playBeerMusic() {}
-        @Override public void stopBeerMusic() {}
+        @Override public void stopBeerMusic() { beerMusicStopped = true; }
         @Override public void playAmanitaMusic() {}
-        @Override public void stopAmanitaMusic() {}
+        @Override public void stopAmanitaMusic() { amanitaMusicStopped = true; }
+        @Override public void playSpecialMusic(String musicPath) { lastSpecialMusic = musicPath; }
+        @Override public void stopSpecialMusic() { specialMusicStopped = true; }
         @Override public void playFlySound() {}
         @Override public void playDeathSound() { deathSounds++; }
         @Override public void playBonusSound() {}

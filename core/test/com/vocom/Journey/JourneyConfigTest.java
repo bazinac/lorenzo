@@ -53,7 +53,17 @@ class JourneyConfigTest {
 
         // Verify Russia features Vodka as special
         assertTrue(journey.getCountry(4).specialPool.contains(Kind.VODKA));
-        assertEquals(SpecialEffectType.WARMTH, FoodRegistry.get(Kind.VODKA).specialEffectType);
+        assertEquals(SpecialEffectType.IRON_STOMACH, FoodRegistry.get(Kind.VODKA).specialEffectType);
+
+        // Verify all SpecialEffectType entries have pure-ASCII labels and regional music paths
+        for (SpecialEffectType type : SpecialEffectType.values()) {
+            assertNotNull(type.label);
+            assertAscii(type.label);
+            if (type != SpecialEffectType.NONE) {
+                assertTrue(type.durationSeconds >= 5f, "Expected positive duration for " + type);
+                assertNotNull(type.musicPath, "Missing musicPath for " + type);
+            }
+        }
     }
 
     @Test

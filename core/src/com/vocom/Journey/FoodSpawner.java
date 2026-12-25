@@ -35,6 +35,8 @@ public class FoodSpawner {
         }
     }
 
+    public static final int PRE_TRANSITION_SPECIAL_BUFFER = 8;
+
     private static final int BAG_SIZE = 10;
     private static final float FOOD_HALF = Food.BODY_WIDTH / 2f;
 
@@ -107,8 +109,16 @@ public class FoodSpawner {
             }
         }
 
-        // Deterministic special pacing (at most 1 per 10-platform segment, >= 8 platforms apart, never overlapping active).
-        if (!isBorderBreather && !isFinalApproach && specialPending && !specialCurrentlyActive
+        int floorInCountry = ((Math.max(1, floorNumber) - 1) % JourneyConfig.FLOORS_PER_COUNTRY) + 1;
+        boolean preTransitionZone = floorInCountry > (JourneyConfig.FLOORS_PER_COUNTRY - PRE_TRANSITION_SPECIAL_BUFFER);
+        if (preTransitionZone) {
+            specialPending = false;
+        }
+
+        // Deterministic special pacing (at most 1 per 10-platform segment, >= 8 platforms apart,
+        // never overlapping active, and never in the pre-transition buffer before a country border).
+        if (!isBorderBreather && !isFinalApproach && !preTransitionZone
+                && specialPending && !specialCurrentlyActive
                 && platformsSinceLastSpecial >= 8) {
             if (onType == EffectType.NOTHING) {
                 onType = EffectType.SPECIAL;
@@ -165,14 +175,17 @@ public class FoodSpawner {
             deck.clear();
         }
 
-        // Pre-pick which of the 5 ten-platform segments receive a special token.
-        List<Integer> segments = new ArrayList<Integer>(5);
+        // Pre-pick which of the first 4 ten-platform segments (floors 1-40) receive a special token,
+        // leaving the final segment before every country border completely free of special effects.
         for (int i = 0; i < 5; i++) {
             segmentHasSpecial[i] = false;
+        }
+        List<Integer> segments = new ArrayList<Integer>(4);
+        for (int i = 0; i < 4; i++) {
             segments.add(i);
         }
         Collections.shuffle(segments, rng);
-        for (int i = 0; i < Math.min(cfg.specialsPer50, 5); i++) {
+        for (int i = 0; i < Math.min(cfg.specialsPer50, 4); i++) {
             segmentHasSpecial[segments.get(i)] = true;
         }
 

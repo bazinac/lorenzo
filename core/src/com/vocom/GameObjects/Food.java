@@ -103,6 +103,11 @@ public class Food extends Scrollable {
         velocity.set(scrollSpeed, 0f);
     }
 
+    public void nudge(float dx, float dy) {
+        position.add(dx, dy);
+        body.set(position.x + BODY_WIDTH / 2f, position.y + BODY_HEIGHT / 2f, BODY_WIDTH / 2f);
+    }
+
     public Food isCrashedBy(Lorenzo lor) {
         if (this.kind != Kind.NOTHING && isVisible) {
             if (position.x < (lor.getBoundingCircle().x + lor.getBoundingCircle().radius)) {

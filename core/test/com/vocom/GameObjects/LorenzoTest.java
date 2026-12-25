@@ -31,6 +31,8 @@ class LorenzoTest {
             @Override public void stopBeerMusic() {}
             @Override public void playAmanitaMusic() {}
             @Override public void stopAmanitaMusic() {}
+            @Override public void playSpecialMusic(String musicPath) {}
+            @Override public void stopSpecialMusic() {}
             @Override public void playFlySound() { flySounds++; }
             @Override public void playDeathSound() {}
             @Override public void playBonusSound() {}

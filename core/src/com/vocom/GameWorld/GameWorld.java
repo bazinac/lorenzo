@@ -38,12 +38,16 @@ public class GameWorld {
     private boolean specialTriggered = false;
     private SpecialEffectType activeSpecialType = SpecialEffectType.NONE;
     private String activeSpecialTintHex;
-    private static final float SPECIAL_DURATION = 11f;
+    private String activeSpecialSourceName = "";
+    private float specialDuration = 10f;
     private float specialTimer = 0f;
+    private boolean spicyRescueAvailable = false;
+    private int specialComboCount = 0;
 
-    public static final float COUNTRY_TRANSITION_DURATION = 2.5f;
+    public static final float COUNTRY_TRANSITION_DURATION = 1.2f;
     public static final float COUNTRY_MUSIC_FADE_SECONDS = 1.8f;
-    public static final float BANNER_DURATION = 3.0f;
+    public static final float BANNER_DURATION = 3.2f;
+    public static final float BORDER_FADE_DURATION = 1.6f;
     public static final float EATEN_TOAST_DURATION = 1.35f;
 
     private int floorsCleared = 0;
@@ -51,6 +55,7 @@ public class GameWorld {
     private int previousCountryIndex = 0;
     private float countryTransitionProgress = 1f;
     private float bannerTimer = BANNER_DURATION;
+    private float borderFadeTimer = 0f;
 
     private String lastEatenText = "";
     private EffectType lastEatenEffectType = EffectType.NOTHING;
@@ -153,6 +158,9 @@ public class GameWorld {
         if (bannerTimer > 0f) {
             bannerTimer = Math.max(0f, bannerTimer - delta);
         }
+        if (borderFadeTimer > 0f) {
+            borderFadeTimer = Math.max(0f, borderFadeTimer - delta);
+        }
         if (lastEatenTimer > 0f) {
             lastEatenTimer = Math.max(0f, lastEatenTimer - delta);
             if (lastEatenTimer == 0f) {
@@ -181,6 +189,22 @@ public class GameWorld {
 
         if (specialTriggered) {
             specialTimer -= delta;
+            if (activeSpecialType == SpecialEffectType.AEGEAN_MAGNET) {
+                scroller.applyFoodMagnet(lorenzo, delta, 240f, 320f, true);
+            } else if (activeSpecialType == SpecialEffectType.ZEN_BLOSSOM) {
+                scroller.applyFoodMagnet(lorenzo, delta, 220f, 280f, false);
+            } else if (activeSpecialType == SpecialEffectType.SPICY_JETPACK && spicyRescueAvailable
+                    && lorenzo.getY() > gameHeight - lorenzo.getHeight() - 18f) {
+                spicyRescueAvailable = false;
+                lorenzo.boostUp(-320f);
+                sound.playFlySound();
+                setToast("SPICY RESCUE!", EffectType.SPECIAL);
+            } else if (activeSpecialType == SpecialEffectType.DRAGON_ROCKET
+                    && lorenzo.getY() > gameHeight - lorenzo.getHeight() - 12f) {
+                lorenzo.clampBottom(gameHeight - lorenzo.getHeight() - 12f);
+                lorenzo.boostUp(-210f);
+                sound.playFlySound();
+            }
             if (specialTimer <= 0f) {
                 clearAllSpecialEffects();
             }
@@ -204,17 +228,53 @@ public class GameWorld {
         Food pickedFood = scroller.hasPickedUp(lorenzo);
         if (pickedFood != null) {
             foodsEaten++;
-            if (pickedFood.getEffectType() == EffectType.BONUS || pickedFood.getEffectType() == EffectType.NEUTRAL) {
+            EffectType eff = pickedFood.getEffectType();
+            int effectiveLard = pickedFood.getLardEffect();
+            String toastSuffix = "";
+            EffectType toastEffect = eff;
+
+            if (eff == EffectType.BONUS || eff == EffectType.NEUTRAL) {
+                if (activeSpecialType == SpecialEffectType.SUPRA_FEAST) {
+                    effectiveLard *= 2;
+                    toastSuffix = " (2X)";
+                } else if (activeSpecialType == SpecialEffectType.DRAGON_ROCKET) {
+                    effectiveLard += 2;
+                    toastSuffix = " (+2)";
+                } else if (activeSpecialType == SpecialEffectType.NEON_COMBO) {
+                    specialComboCount++;
+                    int bonus = Math.min(12, specialComboCount * 2);
+                    effectiveLard += bonus;
+                    toastSuffix = " (X" + specialComboCount + ")";
+                }
                 sound.playBonusSound();
-            } else if (pickedFood.getEffectType() == EffectType.MALUS) {
-                malusesEaten++;
-                sound.playMalusSound();
-            } else if (pickedFood.getEffectType() == EffectType.SPECIAL) {
+            } else if (eff == EffectType.MALUS) {
+                if (activeSpecialType == SpecialEffectType.IRON_STOMACH) {
+                    effectiveLard = 3;
+                    toastSuffix = " SMASH!";
+                    toastEffect = EffectType.BONUS;
+                    sound.playBonusSound();
+                } else if (activeSpecialType == SpecialEffectType.SUPRA_FEAST
+                        || activeSpecialType == SpecialEffectType.ZEN_BLOSSOM) {
+                    effectiveLard = 0;
+                    toastSuffix = " SAFE";
+                    toastEffect = EffectType.NEUTRAL;
+                    sound.playBonusSound();
+                } else {
+                    malusesEaten++;
+                    if (activeSpecialType == SpecialEffectType.NEON_COMBO) {
+                        specialComboCount = 0;
+                    }
+                    sound.playMalusSound();
+                }
+            } else if (eff == EffectType.SPECIAL) {
                 specialsTriggered++;
+                activeSpecialSourceName = pickedFood.getDisplayName();
+                toastSuffix = "!";
                 handleSpecialEffect(pickedFood.getSpecialEffectType(), pickedFood.getSpecialTintHex());
             }
-            lorenzo.changeFat(pickedFood.getLardEffect(), false);
-            recordEatenFood(pickedFood);
+
+            lorenzo.changeFat(effectiveLard, false);
+            recordEatenFood(pickedFood.getDisplayName(), effectiveLard, toastEffect, toastSuffix);
         }
 
         if (scroller.checkForScoreIncreasement(lorenzo)) {
@@ -233,27 +293,28 @@ public class GameWorld {
 
         int newCountryIdx = Math.min(journey.getCountryCount() - 1, floorsCleared / JourneyConfig.FLOORS_PER_COUNTRY);
         if (newCountryIdx != currentCountryIndex) {
+            if (specialTriggered) {
+                clearAllSpecialEffects(false);
+            }
             previousCountryIndex = currentCountryIndex;
             currentCountryIndex = newCountryIdx;
             countryTransitionProgress = 0f;
             bannerTimer = BANNER_DURATION;
+            borderFadeTimer = BORDER_FADE_DURATION;
             prefs.setFurthestCountry(currentCountryIndex);
 
             CountryConfig cfg = getCurrentCountry();
             lorenzo.setBaseGravity(cfg.gravity);
+            scroller.scrollSpeed = cfg.scrollSpeed;
+            scroller.resetScrollSpeedForAll();
             sound.crossfadeCountryMusic(cfg.musicPath, COUNTRY_MUSIC_FADE_SECONDS);
-            if (!specialTriggered) {
-                scroller.scrollSpeed = cfg.scrollSpeed;
-                scroller.resetScrollSpeedForAll();
-            } else {
-                applyActiveSpecialSpeed();
-            }
         }
     }
 
     private void triggerGameOver() {
         lorenzo.die();
         clearAllSpecialEffects();
+        borderFadeTimer = 0f;
         scroller.stop();
         sound.playDeathSound();
 
@@ -270,6 +331,7 @@ public class GameWorld {
     private void triggerVictory() {
         currentState = GameState.VICTORY;
         clearAllSpecialEffects();
+        borderFadeTimer = 0f;
         scroller.stop();
         lorenzo.die();
         sound.stopAllMusic();
@@ -313,7 +375,11 @@ public class GameWorld {
         specialTriggered = true;
         activeSpecialType = effectType;
         activeSpecialTintHex = tintHex;
-        specialTimer = SPECIAL_DURATION;
+        specialDuration = effectType.durationSeconds > 0f ? effectType.durationSeconds : 10f;
+        specialTimer = specialDuration;
+        spicyRescueAvailable = (effectType == SpecialEffectType.SPICY_JETPACK);
+        specialComboCount = 0;
+        scroller.setPlatformWidthMultiplier(1f);
         lorenzo.resetGains();
         lorenzo.setFreeJumpMode(true);
 
@@ -328,10 +394,43 @@ public class GameWorld {
                 lorenzo.setFlyGain(-300);
                 lorenzo.setJumpGain(-320);
                 break;
-            case WARMTH:
-                sound.stopAmanitaMusic();
-                sound.playBeerMusic();
-                lorenzo.setGravityMultiplier(0.78f);
+            case AEGEAN_MAGNET:
+                sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setGravityMultiplier(0.88f);
+                break;
+            case CAFFEINE_FOCUS:
+                sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setGravityMultiplier(1.08f);
+                lorenzo.setJumpGain(-235);
+                lorenzo.setFlyGain(-255);
+                break;
+            case SUPRA_FEAST:
+                sound.playSpecialMusic(effectType.musicPath);
+                break;
+            case IRON_STOMACH:
+                sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setGravityMultiplier(0.72f);
+                break;
+            case SPICY_JETPACK:
+                sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setFlyGain(-285);
+                lorenzo.setJumpGain(-260);
+                break;
+            case CLOUD_CUSHION:
+                sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setGravityMultiplier(0.64f);
+                scroller.setPlatformWidthMultiplier(1.35f);
+                break;
+            case DRAGON_ROCKET:
+                sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setGravityMultiplier(0.80f);
+                break;
+            case NEON_COMBO:
+                sound.playSpecialMusic(effectType.musicPath);
+                break;
+            case ZEN_BLOSSOM:
+                sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setGravityMultiplier(0.85f);
                 break;
             default:
                 break;
@@ -348,8 +447,28 @@ public class GameWorld {
             case BREW:
                 scroller.scrollSpeed = Math.round(baseSpeed * 0.82f);
                 break;
-            case WARMTH:
+            case AEGEAN_MAGNET:
+            case SUPRA_FEAST:
+                scroller.scrollSpeed = Math.round(baseSpeed * 0.95f);
+                break;
+            case CAFFEINE_FOCUS:
+                scroller.scrollSpeed = Math.round(baseSpeed * 0.75f);
+                break;
+            case IRON_STOMACH:
+            case CLOUD_CUSHION:
+                scroller.scrollSpeed = Math.round(baseSpeed * 0.92f);
+                break;
+            case SPICY_JETPACK:
+                scroller.scrollSpeed = Math.max(-410, Math.round(baseSpeed * 1.18f));
+                break;
+            case DRAGON_ROCKET:
+                scroller.scrollSpeed = Math.max(-430, Math.round(baseSpeed * 1.28f));
+                break;
+            case NEON_COMBO:
                 scroller.scrollSpeed = Math.round(baseSpeed * 0.90f);
+                break;
+            case ZEN_BLOSSOM:
+                scroller.scrollSpeed = Math.round(baseSpeed * 0.82f);
                 break;
             default:
                 scroller.scrollSpeed = baseSpeed;
@@ -361,8 +480,12 @@ public class GameWorld {
     public void returnToMenu() {
         specialTimer = 0f;
         specialTriggered = false;
+        spicyRescueAvailable = false;
+        specialComboCount = 0;
         activeSpecialType = SpecialEffectType.NONE;
         activeSpecialTintHex = null;
+        activeSpecialSourceName = "";
+        scroller.setPlatformWidthMultiplier(1f);
         sound.stopAllMusic();
         if (onReturnToMenu != null) {
             onReturnToMenu.run();
@@ -370,18 +493,27 @@ public class GameWorld {
     }
 
     private void clearAllSpecialEffects() {
+        clearAllSpecialEffects(true);
+    }
+
+    private void clearAllSpecialEffects(boolean resumeCountryMusic) {
         specialTimer = 0f;
         specialTriggered = false;
+        spicyRescueAvailable = false;
+        specialComboCount = 0;
         activeSpecialType = SpecialEffectType.NONE;
         activeSpecialTintHex = null;
+        activeSpecialSourceName = "";
 
+        sound.stopSpecialMusic();
         sound.stopBeerMusic();
         sound.stopAmanitaMusic();
-        if (currentState == GameState.RUNNING) {
+        if (resumeCountryMusic && currentState == GameState.RUNNING) {
             sound.startBalticLevity();
         }
 
         lorenzo.resetGains();
+        scroller.setPlatformWidthMultiplier(1f);
         scroller.scrollSpeed = getCurrentCountry().scrollSpeed;
         scroller.resetScrollSpeedForAll();
     }
@@ -415,6 +547,7 @@ public class GameWorld {
         previousCountryIndex = 0;
         countryTransitionProgress = 1f;
         bannerTimer = BANNER_DURATION;
+        borderFadeTimer = 0f;
         lastEatenText = "";
         lastEatenEffectType = EffectType.NOTHING;
         lastEatenTimer = 0f;
@@ -473,6 +606,10 @@ public class GameWorld {
         return bannerTimer;
     }
 
+    public float getBorderFadeTimer() {
+        return borderFadeTimer;
+    }
+
     public int getFloorsCleared() {
         return floorsCleared;
     }
@@ -495,6 +632,22 @@ public class GameWorld {
 
     public String getActiveSpecialTintHex() {
         return activeSpecialTintHex;
+    }
+
+    public String getActiveSpecialSourceName() {
+        return activeSpecialSourceName;
+    }
+
+    public float getSpecialTimer() {
+        return specialTimer;
+    }
+
+    public float getSpecialDuration() {
+        return specialDuration;
+    }
+
+    public int getSpecialComboCount() {
+        return specialComboCount;
     }
 
     public boolean isHighScore() {
@@ -525,13 +678,18 @@ public class GameWorld {
         return currentCountryIndex;
     }
 
-    private void recordEatenFood(Food food) {
-        String name = food.getDisplayName();
-        int lard = food.getLardEffect();
+    private void recordEatenFood(String name, int lard, EffectType effectType, String suffix) {
         String deltaText = lard > 0 ? ("+" + lard) : String.valueOf(lard);
-        String suffix = food.getEffectType() == EffectType.SPECIAL ? "!" : "";
         lastEatenText = (name.isEmpty() ? "" : name + " ") + deltaText + suffix;
-        lastEatenEffectType = food.getEffectType();
+        lastEatenEffectType = effectType;
+        lastEatenTimer = EATEN_TOAST_DURATION;
+        lastEatenX = lorenzo.getX() + lorenzo.getWidth() * 0.5f;
+        lastEatenY = lorenzo.getY() - 14f;
+    }
+
+    private void setToast(String text, EffectType effectType) {
+        lastEatenText = text;
+        lastEatenEffectType = effectType;
         lastEatenTimer = EATEN_TOAST_DURATION;
         lastEatenX = lorenzo.getX() + lorenzo.getWidth() * 0.5f;
         lastEatenY = lorenzo.getY() - 14f;

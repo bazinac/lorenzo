@@ -8,6 +8,7 @@ public class SoundController implements GameAudio {
     private final boolean soundEnabled;
 
     private Music activeCountryMusic;
+    private Music activeSpecialMusic;
     private Music fadingOutMusic;
     private Music pendingCountryMusic;
     private float fadeElapsed = 0f;
@@ -16,6 +17,7 @@ public class SoundController implements GameAudio {
     private float fadingOutStartVolume = 1f;
     private boolean beerActive = false;
     private boolean amanitaActive = false;
+    private boolean customSpecialActive = false;
 
     public SoundController(GameAssets assets, boolean soundEnabled) {
         this.assets = assets;
@@ -24,9 +26,10 @@ public class SoundController implements GameAudio {
     }
 
     private boolean isSpecialMusicActive() {
-        return beerActive || amanitaActive
+        return beerActive || amanitaActive || customSpecialActive
                 || assets.beerMusic.isPlaying()
-                || assets.amanitaMusic.isPlaying();
+                || assets.amanitaMusic.isPlaying()
+                || (activeSpecialMusic != null && activeSpecialMusic.isPlaying());
     }
 
     private static float clamp01(float value) {
@@ -206,6 +209,7 @@ public class SoundController implements GameAudio {
     public void stopAllMusic() {
         beerActive = false;
         amanitaActive = false;
+        customSpecialActive = false;
         pendingCountryMusic = null;
         fadeElapsed = 0f;
         fadeDuration = 0f;
@@ -213,10 +217,13 @@ public class SoundController implements GameAudio {
         fadingOutStartVolume = 1f;
         if (!soundEnabled) {
             fadingOutMusic = null;
+            activeSpecialMusic = null;
             return;
         }
         stopAndResetMusic(fadingOutMusic);
         fadingOutMusic = null;
+        stopAndResetMusic(activeSpecialMusic);
+        activeSpecialMusic = null;
         stopAndResetMusic(activeCountryMusic);
         stopAndResetMusic(assets.balticLevity);
         stopAndResetMusic(assets.beerMusic);
@@ -264,9 +271,57 @@ public class SoundController implements GameAudio {
     }
 
     @Override
+    public void playSpecialMusic(String musicPath) {
+        if (!soundEnabled) {
+            return;
+        }
+        pauseCountryMusicForSpecial();
+        stopAndResetMusic(activeSpecialMusic);
+        if (assets.beerMusic.isPlaying()) {
+            assets.beerMusic.stop();
+            assets.beerMusic.setVolume(1f);
+        }
+        if (assets.amanitaMusic.isPlaying()) {
+            assets.amanitaMusic.stop();
+            assets.amanitaMusic.setVolume(1f);
+        }
+        beerActive = false;
+        amanitaActive = false;
+        customSpecialActive = true;
+        activeSpecialMusic = assets.getSpecialMusic(musicPath);
+        activeSpecialMusic.setLooping(true);
+        activeSpecialMusic.setVolume(1f);
+        activeSpecialMusic.play();
+    }
+
+    @Override
+    public void stopSpecialMusic() {
+        customSpecialActive = false;
+        beerActive = false;
+        amanitaActive = false;
+        if (!soundEnabled) {
+            activeSpecialMusic = null;
+            return;
+        }
+        stopAndResetMusic(activeSpecialMusic);
+        activeSpecialMusic = null;
+        if (assets.beerMusic.isPlaying()) {
+            assets.beerMusic.stop();
+            assets.beerMusic.setVolume(1f);
+        }
+        if (assets.amanitaMusic.isPlaying()) {
+            assets.amanitaMusic.stop();
+            assets.amanitaMusic.setVolume(1f);
+        }
+    }
+
+    @Override
     public void playBeerMusic() {
         if (soundEnabled) {
             pauseCountryMusicForSpecial();
+            stopAndResetMusic(activeSpecialMusic);
+            activeSpecialMusic = null;
+            customSpecialActive = false;
             beerActive = true;
             assets.beerMusic.setVolume(1f);
             assets.beerMusic.play();
@@ -286,6 +341,9 @@ public class SoundController implements GameAudio {
     public void playAmanitaMusic() {
         if (soundEnabled) {
             pauseCountryMusicForSpecial();
+            stopAndResetMusic(activeSpecialMusic);
+            activeSpecialMusic = null;
+            customSpecialActive = false;
             amanitaActive = true;
             assets.amanitaMusic.setVolume(1f);
             assets.amanitaMusic.play();

@@ -25,6 +25,7 @@ public class ScrollHandler {
     private final FoodSpawner foodSpawner;
 
     public int scrollSpeed;
+    private float platformWidthMultiplier = 1f;
     private int nextFloorToSpawn = 1;
     private float lastSpawnedY = 360f;
 
@@ -109,6 +110,9 @@ public class ScrollHandler {
         float newX = maxTailX + spec.gap;
 
         platforms[idx].reset(newX, spec.y, spec.width, scrollSpeed, spec.floorNumber, spec.borderBreather);
+        if (platformWidthMultiplier != 1f) {
+            platforms[idx].setWidthMultiplier(platformWidthMultiplier);
+        }
 
         PairPlacement pair = foodSpawner.nextPair(
                 cfg, spec.floorNumber, lastSpawnedY, newX, spec.y, spec.width, spec.gap,
@@ -177,6 +181,7 @@ public class ScrollHandler {
 
     public void onRestart() {
         foodSpawner.reset();
+        platformWidthMultiplier = 1f;
         CountryConfig startCfg = journey.getCountry(0);
         scrollSpeed = startCfg.scrollSpeed;
 
@@ -223,6 +228,56 @@ public class ScrollHandler {
 
     public FoodSpawner getFoodSpawner() {
         return foodSpawner;
+    }
+
+    public void setPlatformWidthMultiplier(float multiplier) {
+        this.platformWidthMultiplier = multiplier;
+        for (int i = 0; i < POOL_SIZE; i++) {
+            platforms[i].setWidthMultiplier(multiplier);
+        }
+    }
+
+    public float getPlatformWidthMultiplier() {
+        return platformWidthMultiplier;
+    }
+
+    public void applyFoodMagnet(Lorenzo lor, float delta, float radius, float pullSpeed, boolean repelMalus) {
+        float lx = lor.getX() + lor.getWidth() * 0.5f;
+        float ly = lor.getY() + lor.getHeight() * 0.5f;
+        for (int i = 0; i < POOL_SIZE; i++) {
+            nudgeFoodForMagnet(onPlatformFoods[i], lx, ly, delta, radius, pullSpeed, repelMalus);
+            nudgeFoodForMagnet(aerialFoods[i], lx, ly, delta, radius, pullSpeed, repelMalus);
+        }
+    }
+
+    private void nudgeFoodForMagnet(Food food, float lx, float ly, float delta,
+                                    float radius, float pullSpeed, boolean repelMalus) {
+        if (!food.isVisible()) {
+            return;
+        }
+        Food.EffectType eff = food.getEffectType();
+        boolean attract = (eff == Food.EffectType.BONUS || eff == Food.EffectType.NEUTRAL);
+        boolean repel = repelMalus && (eff == Food.EffectType.MALUS);
+        if (!attract && !repel) {
+            return;
+        }
+        float fx = food.getX() + Food.BODY_WIDTH * 0.5f;
+        float fy = food.getY() + Food.BODY_HEIGHT * 0.5f;
+        float dx = lx - fx;
+        float dy = ly - fy;
+        float distSq = dx * dx + dy * dy;
+        if (distSq < 4f || distSq > radius * radius) {
+            return;
+        }
+        float dist = (float) Math.sqrt(distSq);
+        float step = pullSpeed * delta;
+        if (attract) {
+            float scale = Math.min(step, dist) / dist;
+            food.nudge(dx * scale, dy * scale);
+        } else {
+            float scale = (step * 0.65f) / dist;
+            food.nudge(-dx * scale * 0.4f, -dy * scale);
+        }
     }
 
 }
