@@ -12,6 +12,7 @@ import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Interpolation;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
+import com.vocom.Helpers.L10n;
 import com.vocom.Helpers.TweenTimeline;
 import com.vocom.Lorenzo.LorenzoGame;
 
@@ -41,22 +42,26 @@ public class SplashScreen implements Screen {
         Gdx.input.setInputProcessor(new InputAdapter() {
             @Override
             public boolean touchDown(int screenX, int screenY, int pointer, int button) {
-                goToMenu();
+                goToNextScreen();
                 return true;
             }
 
             @Override
             public boolean keyDown(int keycode) {
-                goToMenu();
+                goToNextScreen();
                 return true;
             }
         });
     }
 
-    private void goToMenu() {
+    private void goToNextScreen() {
         if (!skipped) {
             skipped = true;
-            game.setScreen(new MenuScreen(game));
+            if (!game.getPrefs().isIntroPlayed()) {
+                game.setScreen(new IntroScreen(game, IntroScreen.Mode.FIRST_LAUNCH));
+            } else {
+                game.setScreen(new MenuScreen(game));
+            }
         }
     }
 
@@ -101,7 +106,7 @@ public class SplashScreen implements Screen {
                 .call(new Runnable() {
                     @Override
                     public void run() {
-                        goToMenu();
+                        goToNextScreen();
                     }
                 });
     }
@@ -118,10 +123,11 @@ public class SplashScreen implements Screen {
         vocomLogo.draw(batcher);
         bazinacLogo.draw(batcher);
         BitmapFont f = game.getAssets().fontUpheavalGray;
+        String skipText = L10n.t("splash.tap_to_skip");
         f.getData().setScale(1.05f, -1.05f);
-        glyphLayout.setText(f, "TAP TO SKIP");
+        glyphLayout.setText(f, skipText);
         f.setColor(0.35f, 0.35f, 0.40f, 0.72f);
-        f.draw(batcher, "TAP TO SKIP", (viewport.getWorldWidth() - glyphLayout.width) * 0.5f, 44f);
+        f.draw(batcher, skipText, (viewport.getWorldWidth() - glyphLayout.width) * 0.5f, 44f);
         f.setColor(1f, 1f, 1f, 1f);
         f.getData().setScale(1f, 1f);
         batcher.end();

@@ -48,10 +48,13 @@ public class IntroScreen implements Screen {
     private static final int TOTAL_BEATS = 7;
 
     public enum Mode {
+        FIRST_LAUNCH,
         FIRST_PLAY,
         STORY_ONLY,
         TUTORIAL_ONLY
     }
+
+    private static final float INPUT_GUARD_SEC = 0.35f;
 
     private static final float[] BEAT_DURATIONS = { 6.8f, 6.8f, 5.6f, 5.6f, 5.8f, 6.2f };
 
@@ -194,6 +197,9 @@ public class IntroScreen implements Screen {
         Gdx.input.setInputProcessor(new InputAdapter() {
             @Override
             public boolean touchDown(int screenX, int screenY, int pointer, int button) {
+                if (runTime < INPUT_GUARD_SEC) {
+                    return true;
+                }
                 touchPoint.set(screenX, screenY);
                 viewport.unproject(touchPoint);
                 float wx = touchPoint.x;
@@ -226,6 +232,9 @@ public class IntroScreen implements Screen {
 
             @Override
             public boolean keyDown(int keycode) {
+                if (runTime < INPUT_GUARD_SEC) {
+                    return true;
+                }
                 if (keycode == Input.Keys.BACK) {
                     returnToMenu();
                     return true;
@@ -285,6 +294,9 @@ public class IntroScreen implements Screen {
     }
 
     public void returnToMenu() {
+        if (mode == Mode.FIRST_LAUNCH) {
+            prefs.setIntroPlayed(true);
+        }
         sound.stopLittleFaith();
         restoreFonts();
         game.setScreen(new MenuScreen(game));
