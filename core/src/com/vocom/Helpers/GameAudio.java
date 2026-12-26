@@ -22,4 +22,14 @@ public interface GameAudio {
     void playDeathSound();
     void playBonusSound();
     void playMalusSound();
+    void playJumpSound();
+    void playLandSound();
+    void playBounceSound();
+    void playCrumbleSound();
+    void playFakePoofSound();
+    void playBonkSound();
+    void playSpecialSound();
+    void playBorderSound();
+    void playLowLardSound();
+    void playOinkSound();
 }

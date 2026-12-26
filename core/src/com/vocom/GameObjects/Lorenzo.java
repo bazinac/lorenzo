@@ -14,6 +14,8 @@ public class Lorenzo {
     private final Vector2 originalVelocity;
 
     private float rotation;
+    private float scaleX = 1f;
+    private float scaleY = 1f;
     private final int width;
     private final float height;
     private int jumpGain;
@@ -23,6 +25,9 @@ public class Lorenzo {
     private float baseGravity = DEFAULT_GRAVITY;
     private float gravityMultiplier = 1f;
     private float coyoteTimer = 0f;
+    private float jumpBufferTimer = 0f;
+    private float undersideImmunityTimer = 0f;
+    private float prevPadBottom = 0f;
 
     private final float lastY;
     private boolean isAlive;
@@ -36,7 +41,8 @@ public class Lorenzo {
     private int lardLevel;
 
     public static final float DEFAULT_GRAVITY = 250f;
-    public static final float COYOTE_TIME = 0.06f;
+    public static final float COYOTE_TIME = 0.10f;
+    public static final float JUMP_BUFFER_TIME = 0.10f;
     public static final int DEFAULT_FLYGAIN = -240;
     public static final int DEFAULT_JUMPGAIN = -210;
 
@@ -77,22 +83,36 @@ public class Lorenzo {
         freeJumpMode = false;
 
         boundingCircle = new Circle();
-        boundingCircle.set(position.x + width / 2f, position.y + height / 2f, (height + width) / 4.75f);
-
         landingPad = new Rectangle();
-        landingPad.set(position.x + 30, position.y + height / 2f, width - 40, height / 2.36f);
+        updateBoundingShapes();
+        prevPadBottom = landingPad.y + landingPad.height;
 
         isAlive = true;
         isFrozen = true;
     }
 
+    private void updateBoundingShapes() {
+        boundingCircle.set(position.x + width / 2f, position.y + height / 2f, (height + width) / 4.75f);
+        landingPad.set(position.x + 20f, position.y + height / 2f, width - 40f, height / 2.36f);
+    }
+
     public void update(float delta) {
+        prevPadBottom = landingPad.y + landingPad.height;
+
         if (!isLanded && coyoteTimer > 0f) {
             coyoteTimer -= delta;
             if (coyoteTimer <= 0f) {
                 coyoteTimer = 0f;
                 isJumped = true;
             }
+        }
+
+        if (jumpBufferTimer > 0f) {
+            jumpBufferTimer = Math.max(0f, jumpBufferTimer - delta);
+        }
+
+        if (undersideImmunityTimer > 0f) {
+            undersideImmunityTimer = Math.max(0f, undersideImmunityTimer - delta);
         }
 
         if (!isLanded) {
@@ -102,24 +122,31 @@ public class Lorenzo {
         velocity.add(acceleration.x * delta, acceleration.y * delta);
         position.add(velocity.x * delta, velocity.y * delta);
 
-        if (velocity.y > 300) {
-            velocity.y = 300;
+        if (velocity.y > 420) {
+            velocity.y = 420;
         }
 
-        // Ceiling check
-        if (position.y < 1) {
-            position.y = 0;
-            velocity.y = 100;
+        // Soft ceiling slide (no harsh downward slam)
+        if (position.y < 1f) {
+            position.y = 0f;
+            velocity.y = Math.max(0f, velocity.y);
         }
 
         // Flying animation check
-        if (isFlying && velocity.y > 0) {
+        if (isFlying && velocity.y > 0f) {
             this.setFlying(false);
         }
 
-        // Bounding shapes
-        boundingCircle.set(position.x + width / 2f, position.y + height / 2f, (height + width) / 4.75f);
-        landingPad.set(position.x + 40, position.y + height / 2f, width - 30, height / 2.36f);
+        // Smooth pitch tilt & squash-stretch recovery
+        float targetRot = isLanded ? 0f : clamp(velocity.y * 0.045f, -16f, 20f);
+        float rotLerp = Math.min(1f, delta * 12f);
+        rotation += (targetRot - rotation) * rotLerp;
+
+        float relax = Math.min(1f, delta * 10f);
+        scaleX += (1f - scaleX) * relax;
+        scaleY += (1f - scaleY) * relax;
+
+        updateBoundingShapes();
 
         if (msgTimer > 0f) {
             msgTimer -= delta;
@@ -134,25 +161,43 @@ public class Lorenzo {
     public void updateReady(float runTime) {
         isFrozen = true;
         position.y = 2 * (float) Math.sin(7 * runTime) + lastY;
+        updateBoundingShapes();
+        prevPadBottom = landingPad.y + landingPad.height;
     }
 
     public void updatePaused(float runTime) {
     }
 
+    public void bufferJump() {
+        if (isAlive && !isFrozen) {
+            jumpBufferTimer = JUMP_BUFFER_TIME;
+        }
+    }
+
     public void onClick() {
         if (isAlive && !isFrozen) {
             if (isJumped && coyoteTimer <= 0f) {
+                // Guard against wasting lard at ceiling or weakening a faster bounce launch
+                if ((position.y <= 2f && velocity.y <= 0f) || velocity.y < flyGain) {
+                    return;
+                }
                 sound.playFlySound();
                 isFlying = true;
                 if (!isFreeJumpMode()) {
                     decreaseFat(DEFAULT_LARDFLYLOSS);
                 }
-                velocity.y = flyGain;
+                velocity.y = Math.min(velocity.y, flyGain);
+                scaleX = 0.94f;
+                scaleY = 1.08f;
             } else {
                 isJumped = true;
                 isLanded = false;
                 coyoteTimer = 0f;
+                jumpBufferTimer = 0f;
                 velocity.y = jumpGain;
+                scaleX = 0.88f;
+                scaleY = 1.15f;
+                sound.playJumpSound();
             }
         }
         isFrozen = false;
@@ -173,6 +218,9 @@ public class Lorenzo {
             lardLevel = lardLevel + by;
         } else {
             lardLevel = DEFAULT_LARDMAXLEVEL;
+        }
+        if (lardLevel > 0) {
+            lardDepleted = false;
         }
         setMsg("+" + by, MessageType.POSITIVE);
     }
@@ -207,18 +255,42 @@ public class Lorenzo {
             lardLevel = lardLevel + by;
         }
 
+        if (by > 0 && lardLevel > 0) {
+            lardDepleted = false;
+        }
+
         if (showMsg) {
             setMsg(text + by, type);
         }
     }
 
-    public void land() {
+    public boolean land() {
+        boolean newlyLanded = !isLanded;
         isJumped = false;
         isFlying = false;
         isLanded = true;
         coyoteTimer = COYOTE_TIME;
         velocity.y = 0;
         acceleration.y = 0;
+
+        if (jumpBufferTimer > 0f && isAlive && !isFrozen) {
+            jumpBufferTimer = 0f;
+            isJumped = true;
+            isLanded = false;
+            coyoteTimer = 0f;
+            velocity.y = jumpGain;
+            scaleX = 0.88f;
+            scaleY = 1.15f;
+            sound.playJumpSound();
+            return newlyLanded;
+        }
+
+        if (newlyLanded) {
+            scaleX = 1.16f;
+            scaleY = 0.86f;
+            sound.playLandSound();
+        }
+        return newlyLanded;
     }
 
     public void unland() {
@@ -248,7 +320,10 @@ public class Lorenzo {
         isLanded = false;
         isJumped = true;
         coyoteTimer = 0f;
-        velocity.y = 225;
+        velocity.y = 125f;
+        scaleX = 1.12f;
+        scaleY = 0.88f;
+        sound.playBonkSound();
     }
 
     public void boostUp(float upwardVelocity) {
@@ -256,23 +331,41 @@ public class Lorenzo {
         isJumped = true;
         isFlying = true;
         coyoteTimer = 0f;
+        jumpBufferTimer = 0f;
         velocity.y = upwardVelocity;
+        scaleX = 0.86f;
+        scaleY = 1.18f;
+    }
+
+    public void grantUndersideImmunity(float seconds) {
+        if (seconds > undersideImmunityTimer) {
+            undersideImmunityTimer = seconds;
+        }
+    }
+
+    public boolean hasUndersideImmunity() {
+        return undersideImmunityTimer > 0f;
     }
 
     public void clampBottom(float maxY) {
         if (position.y > maxY) {
             position.y = maxY;
+            updateBoundingShapes();
         }
     }
 
     public void onRestart() {
-        rotation = 0;
+        rotation = 0f;
+        scaleX = 1f;
+        scaleY = 1f;
         position.set(defPosition);
         velocity.set(0, 0);
         originalVelocity.set(0, 0);
         gravityMultiplier = 1f;
         acceleration.set(0, baseGravity);
         coyoteTimer = 0f;
+        jumpBufferTimer = 0f;
+        undersideImmunityTimer = 0f;
         msg = "";
         msgType = null;
         msgTimer = 0f;
@@ -286,11 +379,14 @@ public class Lorenzo {
 
         lardDepleted = false;
         lardLevel = DEFAULT_LARDLEVEL;
+        updateBoundingShapes();
+        prevPadBottom = landingPad.y + landingPad.height;
     }
 
     public void correctYpos(float platformY) {
         float yDif = (position.y + this.height) - (this.landingPad.getY() - this.landingPad.getHeight());
         position.y = platformY - yDif + 1;
+        updateBoundingShapes();
     }
 
     public float getBaseGravity() {
@@ -319,8 +415,16 @@ public class Lorenzo {
         return velocity.y;
     }
 
+    public float getPrevPadBottom() {
+        return prevPadBottom;
+    }
+
     public float getCoyoteTimer() {
         return coyoteTimer;
+    }
+
+    public float getJumpBufferTimer() {
+        return jumpBufferTimer;
     }
 
     public float getX() {
@@ -341,6 +445,14 @@ public class Lorenzo {
 
     public float getRotation() {
         return rotation;
+    }
+
+    public float getScaleX() {
+        return scaleX;
+    }
+
+    public float getScaleY() {
+        return scaleY;
     }
 
     public Circle getBoundingCircle() {
@@ -445,6 +557,12 @@ public class Lorenzo {
 
     public void setFreeJumpMode(boolean freeJumpMode) {
         this.freeJumpMode = freeJumpMode;
+    }
+
+    private static float clamp(float value, float min, float max) {
+        if (value < min) return min;
+        if (value > max) return max;
+        return value;
     }
 
 }

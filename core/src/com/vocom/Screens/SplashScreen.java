@@ -1,9 +1,12 @@
 package com.vocom.Screens;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Interpolation;
@@ -25,6 +28,8 @@ public class SplashScreen implements Screen {
     private Sprite vocomLogo;
     private Sprite bazinacLogo;
     private final LorenzoGame game;
+    private final GlyphLayout glyphLayout = new GlyphLayout();
+    private boolean skipped = false;
 
     public SplashScreen(LorenzoGame game) {
         this.game = game;
@@ -32,6 +37,27 @@ public class SplashScreen implements Screen {
         cam.setToOrtho(false, GAME_WIDTH, GAME_HEIGHT);
         viewport = new ExtendViewport(GAME_WIDTH, GAME_HEIGHT, MAX_W, GAME_HEIGHT, cam);
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
+
+        Gdx.input.setInputProcessor(new InputAdapter() {
+            @Override
+            public boolean touchDown(int screenX, int screenY, int pointer, int button) {
+                goToMenu();
+                return true;
+            }
+
+            @Override
+            public boolean keyDown(int keycode) {
+                goToMenu();
+                return true;
+            }
+        });
+    }
+
+    private void goToMenu() {
+        if (!skipped) {
+            skipped = true;
+            game.setScreen(new MenuScreen(game));
+        }
     }
 
     @Override
@@ -75,7 +101,7 @@ public class SplashScreen implements Screen {
                 .call(new Runnable() {
                     @Override
                     public void run() {
-                        game.setScreen(new MenuScreen(game));
+                        goToMenu();
                     }
                 });
     }
@@ -91,6 +117,13 @@ public class SplashScreen implements Screen {
         batcher.begin();
         vocomLogo.draw(batcher);
         bazinacLogo.draw(batcher);
+        BitmapFont f = game.getAssets().fontUpheavalGray;
+        f.getData().setScale(1.05f, -1.05f);
+        glyphLayout.setText(f, "TAP TO SKIP");
+        f.setColor(0.35f, 0.35f, 0.40f, 0.72f);
+        f.draw(batcher, "TAP TO SKIP", (viewport.getWorldWidth() - glyphLayout.width) * 0.5f, 44f);
+        f.setColor(1f, 1f, 1f, 1f);
+        f.getData().setScale(1f, 1f);
         batcher.end();
     }
 

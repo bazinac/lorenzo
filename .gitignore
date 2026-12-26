@@ -62,3 +62,6 @@ build/
 
 ## OS Specific
 .DS_Store
+
+## Downloaded asset caches
+art_src/map_cache/

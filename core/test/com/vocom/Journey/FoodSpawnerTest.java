@@ -8,6 +8,7 @@ import java.util.Random;
 
 import org.junit.jupiter.api.Test;
 
+import com.vocom.GameObjects.Cplatform.PlatformType;
 import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.Journey.FoodSpawner.PairPlacement;
 
@@ -105,6 +106,52 @@ class FoodSpawnerTest {
                 if (airSpecial) totalSpecials++;
             }
             assertTrue(totalSpecials >= 10, "Expected specials to still spawn in safe zones, got " + totalSpecials);
+        }
+    }
+
+    @Test
+    void fakeNeverSpawnsSpecialOnPlatformAndBounceCrumbleNarrowNeverSpawnMalusOnPlatform() {
+        JourneyConfig journey = JourneyConfig.createDefault();
+        CountryConfig japan = journey.getCountry(9);
+        FoodSpawner spawner = new FoodSpawner(new Random(31415L));
+
+        int consecutiveDry = 0;
+        for (int i = 0; i < 200; i++) {
+            int floor = japan.startFloor + (i % 40);
+            PairPlacement fakePair = spawner.nextPair(japan, floor, 400f, 1200f, 400f,
+                    100, 300, false, false, false, PlatformType.FAKE);
+            assertTrue(FoodRegistry.get(fakePair.onPlatform.kind).effectType != EffectType.SPECIAL,
+                    "FAKE platform must never spawn SPECIAL on-platform");
+
+            PairPlacement bouncePair = spawner.nextPair(japan, floor, 400f, 1200f, 400f,
+                    102, 405, false, false, false, PlatformType.BOUNCE);
+            assertTrue(FoodRegistry.get(bouncePair.onPlatform.kind).effectType != EffectType.MALUS,
+                    "BOUNCE platform must never spawn MALUS on-platform");
+
+            PairPlacement crumblePair = spawner.nextPair(japan, floor, 400f, 1200f, 400f,
+                    102, 405, false, false, false, PlatformType.CRUMBLE);
+            assertTrue(FoodRegistry.get(crumblePair.onPlatform.kind).effectType != EffectType.MALUS,
+                    "CRUMBLE platform must never spawn MALUS on-platform");
+
+            PairPlacement narrowPair = spawner.nextPair(japan, floor, 400f, 1200f, 400f,
+                    80, 405, false, false, false, PlatformType.NORMAL);
+            assertTrue(FoodRegistry.get(narrowPair.onPlatform.kind).effectType != EffectType.MALUS,
+                    "Narrow platform must never spawn MALUS on-platform");
+        }
+
+        // Cross-bag deterministic drought guard on standard NORMAL clouds in Japan
+        spawner.reset();
+        for (int i = 0; i < 200; i++) {
+            int floor = japan.startFloor + (i % 40);
+            PairPlacement pair = spawner.nextPair(japan, floor, 400f, 1200f, 400f,
+                    japan.platformWidth, japan.platformGap, false, false, false, PlatformType.NORMAL);
+            EffectType eff = FoodRegistry.get(pair.onPlatform.kind).effectType;
+            if (eff == EffectType.BONUS || eff == EffectType.NEUTRAL || eff == EffectType.SPECIAL) {
+                consecutiveDry = 0;
+            } else {
+                consecutiveDry++;
+                assertTrue(consecutiveDry <= 3, "Dry streak exceeded 3 at step " + i + ": " + consecutiveDry);
+            }
         }
     }
 

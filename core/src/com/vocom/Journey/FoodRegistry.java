@@ -50,7 +50,7 @@ public final class FoodRegistry {
         put(Kind.TOMATO, EffectType.MALUS, -3, Kind.TOMATO);
 
         // Existing Specials (2)
-        put(Kind.AMANITA, EffectType.SPECIAL, 5, SpecialEffectType.RUSH, "#FF44CC", Kind.AMANITA);
+        put(Kind.AMANITA, EffectType.SPECIAL, 10, SpecialEffectType.RUSH, "#FF44CC", Kind.AMANITA);
         put(Kind.BEER, EffectType.SPECIAL, 15, SpecialEffectType.BREW, "#C07C3B", Kind.BEER);
 
         // Greece
@@ -65,7 +65,7 @@ public final class FoodRegistry {
         put(Kind.BOREK, EffectType.BONUS, 7, Kind.PIZZA);
         put(Kind.LOKUM, EffectType.BONUS, 7, Kind.GUMMI);
         put(Kind.SIMIT, EffectType.NEUTRAL, 3, Kind.BREAD);
-        put(Kind.TURKISH_COFFEE, EffectType.SPECIAL, 8, SpecialEffectType.CAFFEINE_FOCUS, "#A85D32", Kind.AMANITA);
+        put(Kind.TURKISH_COFFEE, EffectType.SPECIAL, 12, SpecialEffectType.CAFFEINE_FOCUS, "#A85D32", Kind.AMANITA);
 
         // Georgia
         put(Kind.KHACHAPURI, EffectType.BONUS, 9, Kind.PIZZA);
@@ -85,7 +85,7 @@ public final class FoodRegistry {
         put(Kind.BUTTER_CHICKEN, EffectType.BONUS, 9, Kind.CHICKEN);
         put(Kind.GULAB_JAMUN, EffectType.BONUS, 8, Kind.CAKE);
         put(Kind.NAAN, EffectType.NEUTRAL, 4, Kind.BREAD);
-        put(Kind.CHILI_MASALA, EffectType.SPECIAL, 7, SpecialEffectType.SPICY_JETPACK, "#E85D2A", Kind.AMANITA);
+        put(Kind.CHILI_MASALA, EffectType.SPECIAL, 11, SpecialEffectType.SPICY_JETPACK, "#E85D2A", Kind.AMANITA);
 
         // Nepal
         put(Kind.MOMOS, EffectType.BONUS, 8, Kind.CHICKEN);
@@ -98,7 +98,7 @@ public final class FoodRegistry {
         put(Kind.PEKING_DUCK, EffectType.BONUS, 10, Kind.CHICKEN);
         put(Kind.MOONCAKE, EffectType.BONUS, 8, Kind.CAKE);
         put(Kind.SPRING_ROLLS, EffectType.BONUS, 7, Kind.FRIES);
-        put(Kind.BAIJIU, EffectType.SPECIAL, 7, SpecialEffectType.DRAGON_ROCKET, "#C93B3B", Kind.AMANITA);
+        put(Kind.BAIJIU, EffectType.SPECIAL, 11, SpecialEffectType.DRAGON_ROCKET, "#C93B3B", Kind.AMANITA);
 
         // South Korea
         put(Kind.TTEOKBOKKI, EffectType.BONUS, 8, Kind.WURST);

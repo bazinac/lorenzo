@@ -24,8 +24,8 @@ public class Scrollable {
     public void update(float delta) {
         position.add(velocity.cpy().scl(delta));
 
-        // If the Scrollable object is no longer visible:
-        if (position.x + width < 0) {
+        // Keep alive past left safe-inset notches before recycling offscreen
+        if (position.x + width < -260f) {
             isScrolledLeft = true;
         }
     }

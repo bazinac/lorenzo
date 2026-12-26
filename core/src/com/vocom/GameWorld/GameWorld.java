@@ -1,7 +1,13 @@
 package com.vocom.GameWorld;
 
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
 import java.util.Random;
+import java.util.Set;
 
+import com.vocom.GameObjects.Cplatform;
+import com.vocom.GameObjects.Cplatform.PlatformType;
 import com.vocom.GameObjects.Food;
 import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Lorenzo;
@@ -10,6 +16,7 @@ import com.vocom.Helpers.GameAudio;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.SoundController;
 import com.vocom.Journey.CountryConfig;
+import com.vocom.Journey.FoodRegistry;
 import com.vocom.Journey.JourneyConfig;
 import com.vocom.Journey.RunStats;
 import com.vocom.Journey.SpecialEffectType;
@@ -23,14 +30,24 @@ public class GameWorld {
         void onVictory(RunStats stats);
     }
 
+    public enum GameState {
+        READY, RUNNING, PAUSED, RESUMING, GAMEOVER, HIGHSCORE, VICTORY
+    }
+
+    public enum DeathReason {
+        NONE, FELL, OUT_OF_LARD
+    }
+
     private final Lorenzo lorenzo;
     private final ScrollHandler scroller;
     private final JourneyConfig journey;
     private GameState currentState;
+    private DeathReason deathReason = DeathReason.NONE;
     private final GameAudio sound;
     private final GamePrefs prefs;
     private final Runnable onReturnToMenu;
     private final VictoryListener onVictory;
+    private final int startCountryIndex;
 
     public int gameWidth;
     public int gameHeight;
@@ -49,6 +66,11 @@ public class GameWorld {
     public static final float BANNER_DURATION = 3.2f;
     public static final float BORDER_FADE_DURATION = 1.6f;
     public static final float EATEN_TOAST_DURATION = 1.35f;
+    public static final float RESUME_COUNTDOWN_DURATION = 1.5f;
+    public static final float GAMEOVER_BUTTON_LOCK = 0.45f;
+    public static final int CLEAN_STREAK_STEP = 5;
+    public static final int CLEAN_STREAK_REWARD = 3;
+    public static final int LOW_LARD_THRESHOLD = 20;
 
     private int floorsCleared = 0;
     private int currentCountryIndex = 0;
@@ -56,6 +78,10 @@ public class GameWorld {
     private float countryTransitionProgress = 1f;
     private float bannerTimer = BANNER_DURATION;
     private float borderFadeTimer = 0f;
+    private float readyTime = 0f;
+    private float resumeCountdownTimer = 0f;
+    private float gameOverElapsed = 0f;
+    private float lowLardBeepTimer = 0f;
 
     private String lastEatenText = "";
     private EffectType lastEatenEffectType = EffectType.NOTHING;
@@ -66,13 +92,21 @@ public class GameWorld {
     private int foodsEaten = 0;
     private int malusesEaten = 0;
     private int specialsTriggered = 0;
+    private int cleanLandingStreak = 0;
     private float runElapsedSeconds = 0f;
 
-    public enum GameState {
-        READY, RUNNING, PAUSED, GAMEOVER, HIGHSCORE, VICTORY
-    }
+    private boolean landingDustPending = false;
+    private float landingDustX = 0f;
+    private float landingDustY = 0f;
+
+    private final List<Food> pickedBuffer = new ArrayList<Food>(4);
+    private final Set<PlatformType> hintedPlatformTypes = EnumSet.noneOf(PlatformType.class);
 
     public GameWorld(int gameWidth, int gameHeight, final LorenzoGame game) {
+        this(gameWidth, gameHeight, game, 0);
+    }
+
+    public GameWorld(int gameWidth, int gameHeight, final LorenzoGame game, int startCountryIndex) {
         this(
                 gameWidth,
                 gameHeight,
@@ -91,16 +125,23 @@ public class GameWorld {
                     public void onVictory(RunStats stats) {
                         game.setScreen(new VictoryScreen(game, stats));
                     }
-                }
+                },
+                startCountryIndex
         );
     }
 
     public GameWorld(int gameWidth, int gameHeight, GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu) {
-        this(gameWidth, gameHeight, JourneyConfig.createDefault(), new Random(42L), sound, prefs, onReturnToMenu, null);
+        this(gameWidth, gameHeight, JourneyConfig.createDefault(), new Random(42L), sound, prefs, onReturnToMenu, null, 0);
     }
 
     public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
                      GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory) {
+        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, 0);
+    }
+
+    public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
+                     GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory,
+                     int startCountryIndex) {
         this.gameHeight = gameHeight;
         this.gameWidth = gameWidth;
         this.journey = journey;
@@ -108,12 +149,16 @@ public class GameWorld {
         this.prefs = prefs;
         this.onReturnToMenu = onReturnToMenu;
         this.onVictory = onVictory;
+        this.startCountryIndex = Math.max(0, Math.min(journey.getCountryCount() - 1, startCountryIndex));
+        this.currentCountryIndex = this.startCountryIndex;
+        this.previousCountryIndex = this.startCountryIndex;
+        this.floorsCleared = this.startCountryIndex * JourneyConfig.FLOORS_PER_COUNTRY;
 
-        CountryConfig first = journey.getCountry(0);
+        CountryConfig first = journey.getCountry(this.startCountryIndex);
         sound.startCountryMusic(first.musicPath);
-        preloadCountryAudio(0);
+        preloadCountryAudio(this.startCountryIndex);
 
-        scroller = new ScrollHandler(this, journey, rng);
+        scroller = new ScrollHandler(this, journey, rng, this.startCountryIndex);
         lorenzo = new Lorenzo(10, (gameHeight / 2f) - 118f, 95, 125, sound);
         lorenzo.setBaseGravity(first.gravity);
 
@@ -129,8 +174,15 @@ public class GameWorld {
             case PAUSED:
                 updatePaused(delta);
                 break;
+            case RESUMING:
+                updateResuming(delta);
+                break;
             case RUNNING:
                 updateRunning(delta);
+                break;
+            case GAMEOVER:
+            case HIGHSCORE:
+                gameOverElapsed += Math.max(0f, delta);
                 break;
             default:
                 break;
@@ -138,18 +190,56 @@ public class GameWorld {
     }
 
     private void updateReady(float delta) {
-        lorenzo.updateReady(delta);
+        readyTime += Math.max(0f, delta);
+        lorenzo.updateReady(readyTime);
     }
 
     private void updatePaused(float delta) {
         lorenzo.updatePaused(delta);
     }
 
+    private void updateResuming(float delta) {
+        resumeCountdownTimer -= Math.max(0f, delta);
+        if (resumeCountdownTimer <= 0f) {
+            resumeCountdownTimer = 0f;
+            resume();
+        }
+    }
+
+    public void onPlayerTap() {
+        if (currentState == GameState.READY) {
+            start();
+            lorenzo.onClick();
+        } else if (currentState == GameState.RUNNING) {
+            if (!lorenzo.isLanded()
+                    && lorenzo.getCoyoteTimer() <= 0f
+                    && lorenzo.getVelocityY() > 0f
+                    && scroller.isAboutToLand(lorenzo, 22f)) {
+                lorenzo.bufferJump();
+            } else {
+                lorenzo.onClick();
+            }
+        }
+    }
+
     public void updateRunning(float delta) {
-        if (delta > .15f) {
-            delta = .15f;
+        if (delta > 0.12f) {
+            delta = 0.12f;
+        }
+        if (delta <= 0f) {
+            return;
         }
 
+        // Sub-step simulation at <= 20ms to guarantee zero tunneling on frame drops
+        float remaining = delta;
+        while (remaining > 0.0001f && currentState == GameState.RUNNING && lorenzo.isAlive()) {
+            float step = Math.min(remaining, 0.020f);
+            stepRunning(step);
+            remaining -= step;
+        }
+    }
+
+    private void stepRunning(float delta) {
         sound.update(delta);
         runElapsedSeconds += delta;
 
@@ -170,23 +260,8 @@ public class GameWorld {
             }
         }
 
-        if (lorenzo.getY() > this.gameHeight) {
-            lorenzo.setSunken(true);
-        }
-
-        // death check
-        if (lorenzo.isAlive()) {
-            if (lorenzo.isLardDepleted() || lorenzo.isSunken()) {
-                triggerGameOver();
-            }
-        }
-
         lorenzo.update(delta);
         scroller.update(delta);
-
-        if (!lorenzo.isAlive() || currentState != GameState.RUNNING) {
-            return;
-        }
 
         if (specialTriggered) {
             specialTimer -= delta;
@@ -197,8 +272,10 @@ public class GameWorld {
             } else if (activeSpecialType == SpecialEffectType.SPICY_JETPACK && spicyRescueAvailable
                     && lorenzo.getY() > gameHeight - lorenzo.getHeight() - 18f) {
                 spicyRescueAvailable = false;
+                lorenzo.clampBottom(gameHeight - lorenzo.getHeight() - 18f);
                 lorenzo.boostUp(-320f);
-                sound.playFlySound();
+                lorenzo.grantUndersideImmunity(0.40f);
+                sound.playBounceSound();
                 setToast("SPICY RESCUE!", EffectType.SPECIAL);
             } else if (activeSpecialType == SpecialEffectType.DRAGON_ROCKET
                     && lorenzo.getY() > gameHeight - lorenzo.getHeight() - 12f) {
@@ -211,10 +288,79 @@ public class GameWorld {
             }
         }
 
-        char platformCrashState = scroller.crashedIntoPlatform(lorenzo);
-        switch (platformCrashState) {
+        checkPlatformCollisions();
+        checkFirstEncounterHints();
+
+        // Collect all overlapping foods in one frame BEFORE death check so last-moment pickups can save Lorenzo
+        scroller.collectPickedFoods(lorenzo, pickedBuffer);
+        for (int i = 0; i < pickedBuffer.size(); i++) {
+            processPickedFood(pickedBuffer.get(i));
+        }
+
+        if (scroller.checkForScoreIncreasement(lorenzo)) {
+            onFloorCleared();
+        }
+
+        if (!lorenzo.isAlive() || currentState != GameState.RUNNING) {
+            return;
+        }
+
+        // Low-lard heartbeat cue
+        if (lorenzo.getLardLevel() > 0 && lorenzo.getLardLevel() <= LOW_LARD_THRESHOLD && !lorenzo.isFreeJumpMode()) {
+            lowLardBeepTimer -= delta;
+            if (lowLardBeepTimer <= 0f) {
+                lowLardBeepTimer = 1.6f;
+                sound.playLowLardSound();
+            }
+        } else {
+            lowLardBeepTimer = 0.25f;
+        }
+
+        if (lorenzo.getY() > this.gameHeight) {
+            lorenzo.setSunken(true);
+        }
+
+        // Death check after physics, collisions, and pickups
+        if (lorenzo.isLardDepleted() || lorenzo.isSunken()) {
+            triggerGameOver();
+        }
+    }
+
+    private void checkPlatformCollisions() {
+        Cplatform[] platforms = scroller.getPlatforms();
+        char state = '0';
+        for (int i = 0; i < platforms.length; i++) {
+            Cplatform p = platforms[i];
+            boolean wasCrumbling = p.isCrumbling();
+            boolean wasDissolved = p.isDissolved();
+
+            char res = p.isCrashedBy(lorenzo);
+
+            if (!wasCrumbling && p.isCrumbling()) {
+                sound.playCrumbleSound();
+            }
+            if (!wasDissolved && p.isDissolved()) {
+                sound.playFakePoofSound();
+            }
+
+            if (res != '0') {
+                state = res;
+                break;
+            }
+        }
+
+        switch (state) {
             case 'L':
-                lorenzo.land();
+                if (lorenzo.land()) {
+                    landingDustPending = true;
+                    landingDustX = lorenzo.getX() + lorenzo.getWidth() * 0.5f;
+                    landingDustY = lorenzo.getLandingPad().y + lorenzo.getLandingPad().height;
+                }
+                break;
+            case 'J':
+                float effGrav = lorenzo.getBaseGravity() * lorenzo.getGravityMultiplier();
+                lorenzo.boostUp(Cplatform.bounceVelocityForGravity(effGrav));
+                sound.playBounceSound();
                 break;
             case 'B':
                 lorenzo.bounceDown();
@@ -225,67 +371,112 @@ public class GameWorld {
             default:
                 break;
         }
+    }
 
-        Food pickedFood = scroller.hasPickedUp(lorenzo);
-        if (pickedFood != null) {
-            foodsEaten++;
-            EffectType eff = pickedFood.getEffectType();
-            int effectiveLard = pickedFood.getLardEffect();
-            String toastSuffix = "";
-            EffectType toastEffect = eff;
-
-            if (eff == EffectType.BONUS || eff == EffectType.NEUTRAL) {
-                if (activeSpecialType == SpecialEffectType.SUPRA_FEAST) {
-                    effectiveLard *= 2;
-                    toastSuffix = " (2X)";
-                } else if (activeSpecialType == SpecialEffectType.DRAGON_ROCKET) {
-                    effectiveLard += 2;
-                    toastSuffix = " (+2)";
-                } else if (activeSpecialType == SpecialEffectType.NEON_COMBO) {
-                    specialComboCount++;
-                    int bonus = Math.min(12, specialComboCount * 2);
-                    effectiveLard += bonus;
-                    toastSuffix = " (X" + specialComboCount + ")";
-                }
-                sound.playBonusSound();
-            } else if (eff == EffectType.MALUS) {
-                if (activeSpecialType == SpecialEffectType.IRON_STOMACH) {
-                    effectiveLard = 3;
-                    toastSuffix = " SMASH!";
-                    toastEffect = EffectType.BONUS;
-                    sound.playBonusSound();
-                } else if (activeSpecialType == SpecialEffectType.SUPRA_FEAST
-                        || activeSpecialType == SpecialEffectType.ZEN_BLOSSOM) {
-                    effectiveLard = 0;
-                    toastSuffix = " SAFE";
-                    toastEffect = EffectType.NEUTRAL;
-                    sound.playBonusSound();
-                } else {
-                    malusesEaten++;
-                    if (activeSpecialType == SpecialEffectType.NEON_COMBO) {
-                        specialComboCount = 0;
-                    }
-                    sound.playMalusSound();
-                }
-            } else if (eff == EffectType.SPECIAL) {
-                specialsTriggered++;
-                activeSpecialSourceName = pickedFood.getDisplayName();
-                toastSuffix = "!";
-                handleSpecialEffect(pickedFood.getSpecialEffectType(), pickedFood.getSpecialTintHex());
+    private void checkFirstEncounterHints() {
+        if (lastEatenTimer > 0f || bannerTimer > 0f) {
+            return;
+        }
+        Cplatform[] platforms = scroller.getPlatforms();
+        float lx = lorenzo.getX();
+        for (int i = 0; i < platforms.length; i++) {
+            Cplatform p = platforms[i];
+            PlatformType type = p.getType();
+            if (type == PlatformType.NORMAL || hintedPlatformTypes.contains(type)) {
+                continue;
             }
+            float dist = p.getX() - lx;
+            if (dist > 80f && dist < 520f) {
+                hintedPlatformTypes.add(type);
+                switch (type) {
+                    case BOUNCE:
+                        setToast("BOUNCE CLOUD - FREE LAUNCH!", EffectType.BONUS);
+                        break;
+                    case CRUMBLE:
+                        setToast("STORM CLOUD - JUMP FAST!", EffectType.NEUTRAL);
+                        break;
+                    case MOVING:
+                        setToast("MOVING CLOUD - TIME IT!", EffectType.NEUTRAL);
+                        break;
+                    case FAKE:
+                        setToast("MIRAGE CLOUD - DON'T LAND!", EffectType.MALUS);
+                        break;
+                    default:
+                        break;
+                }
+                return;
+            }
+        }
+    }
 
-            lorenzo.changeFat(effectiveLard, false);
-            recordEatenFood(pickedFood.getDisplayName(), effectiveLard, toastEffect, toastSuffix);
+    private void processPickedFood(Food pickedFood) {
+        foodsEaten++;
+        prefs.markFoodDiscovered(pickedFood.getKind());
+        EffectType eff = pickedFood.getEffectType();
+        int effectiveLard = pickedFood.getLardEffect();
+        String toastSuffix = "";
+        EffectType toastEffect = eff;
+
+        if (eff == EffectType.BONUS || eff == EffectType.NEUTRAL) {
+            if (activeSpecialType == SpecialEffectType.SUPRA_FEAST) {
+                effectiveLard *= 2;
+                toastSuffix = " (2X)";
+            } else if (activeSpecialType == SpecialEffectType.DRAGON_ROCKET) {
+                effectiveLard += 2;
+                toastSuffix = " (+2)";
+            } else if (activeSpecialType == SpecialEffectType.NEON_COMBO) {
+                specialComboCount++;
+                int bonus = Math.min(8, specialComboCount * 2);
+                effectiveLard += bonus;
+                toastSuffix = " (X" + specialComboCount + ")";
+            }
+            sound.playBonusSound();
+        } else if (eff == EffectType.MALUS) {
+            if (activeSpecialType == SpecialEffectType.IRON_STOMACH) {
+                effectiveLard = 3;
+                toastSuffix = " SMASH!";
+                toastEffect = EffectType.BONUS;
+                sound.playBonusSound();
+            } else if (activeSpecialType == SpecialEffectType.SUPRA_FEAST
+                    || activeSpecialType == SpecialEffectType.ZEN_BLOSSOM) {
+                effectiveLard = 0;
+                toastSuffix = " SAFE";
+                toastEffect = EffectType.NEUTRAL;
+                sound.playBonusSound();
+            } else {
+                malusesEaten++;
+                cleanLandingStreak = 0;
+                if (activeSpecialType == SpecialEffectType.NEON_COMBO) {
+                    specialComboCount = 0;
+                }
+                sound.playMalusSound();
+            }
+        } else if (eff == EffectType.SPECIAL) {
+            specialsTriggered++;
+            activeSpecialSourceName = pickedFood.getDisplayName();
+            toastSuffix = "!";
+            handleSpecialEffect(pickedFood.getSpecialEffectType(), pickedFood.getSpecialTintHex());
+            sound.playSpecialSound();
         }
 
-        if (scroller.checkForScoreIncreasement(lorenzo)) {
-            onFloorCleared();
-        }
+        lorenzo.changeFat(effectiveLard, false);
+        recordEatenFood(pickedFood.getDisplayName(), effectiveLard, toastEffect, toastSuffix);
     }
 
     private void onFloorCleared() {
         floorsCleared++;
-        prefs.setFurthestFloor(floorsCleared);
+        if (!isPracticeRun()) {
+            prefs.setFurthestFloor(floorsCleared);
+        }
+
+        cleanLandingStreak++;
+        if (!lorenzo.isFreeJumpMode() && cleanLandingStreak > 0 && cleanLandingStreak % CLEAN_STREAK_STEP == 0) {
+            lorenzo.changeFat(CLEAN_STREAK_REWARD, false);
+            sound.playBonusSound();
+            if (lastEatenTimer <= 0.1f) {
+                setToast("CLEAN STREAK +" + CLEAN_STREAK_REWARD + "!", EffectType.BONUS);
+            }
+        }
 
         if (floorsCleared >= JourneyConfig.TOTAL_FLOORS) {
             triggerVictory();
@@ -302,18 +493,23 @@ public class GameWorld {
             countryTransitionProgress = 0f;
             bannerTimer = BANNER_DURATION;
             borderFadeTimer = BORDER_FADE_DURATION;
-            prefs.setFurthestCountry(currentCountryIndex);
+            if (!isPracticeRun()) {
+                prefs.setFurthestCountry(currentCountryIndex);
+            }
 
             CountryConfig cfg = getCurrentCountry();
             lorenzo.setBaseGravity(cfg.gravity);
             scroller.scrollSpeed = cfg.scrollSpeed;
             scroller.resetScrollSpeedForAll();
             sound.crossfadeCountryMusic(cfg.musicPath, COUNTRY_MUSIC_FADE_SECONDS);
+            sound.playBorderSound();
             preloadCountryAudio(currentCountryIndex);
         }
     }
 
     private void triggerGameOver() {
+        deathReason = lorenzo.isSunken() ? DeathReason.FELL : DeathReason.OUT_OF_LARD;
+        gameOverElapsed = 0f;
         lorenzo.die();
         clearAllSpecialEffects();
         borderFadeTimer = 0f;
@@ -321,6 +517,11 @@ public class GameWorld {
         sound.playDeathSound();
 
         int km = getDistanceKm();
+        if (isPracticeRun()) {
+            prefs.setPracticeBestKm(startCountryIndex, km);
+            currentState = GameState.GAMEOVER;
+            return;
+        }
         prefs.setLastScore(km);
         if (km > prefs.getHighScore()) {
             prefs.setHighScore(km);
@@ -340,14 +541,19 @@ public class GameWorld {
         sound.playBonusSound();
 
         int km = JourneyConfig.TOTAL_KM;
-        boolean isNewHigh = km > prefs.getHighScore();
-        prefs.setLastScore(km);
-        if (isNewHigh) {
-            prefs.setHighScore(km);
+        boolean isNewHigh = false;
+        if (isPracticeRun()) {
+            prefs.setPracticeBestKm(startCountryIndex, km);
+        } else {
+            isNewHigh = km > prefs.getHighScore();
+            prefs.setLastScore(km);
+            if (isNewHigh) {
+                prefs.setHighScore(km);
+            }
+            prefs.setFurthestCountry(journey.getCountryCount() - 1);
+            prefs.setFurthestFloor(JourneyConfig.TOTAL_FLOORS);
+            prefs.incrementVictories();
         }
-        prefs.setFurthestCountry(journey.getCountryCount() - 1);
-        prefs.setFurthestFloor(JourneyConfig.TOTAL_FLOORS);
-        prefs.incrementVictories();
 
         if (onVictory != null) {
             onVictory.onVictory(buildRunStats(isNewHigh));
@@ -381,7 +587,7 @@ public class GameWorld {
         specialTimer = specialDuration;
         spicyRescueAvailable = (effectType == SpecialEffectType.SPICY_JETPACK);
         specialComboCount = 0;
-        scroller.setPlatformWidthMultiplier(1f);
+        scroller.setPlatformWidthMultiplier(1f, lorenzo);
         lorenzo.resetGains();
         lorenzo.setFreeJumpMode(true);
 
@@ -389,6 +595,7 @@ public class GameWorld {
             case RUSH:
                 sound.stopBeerMusic();
                 sound.playAmanitaMusic();
+                lorenzo.setGravityMultiplier(0.85f);
                 break;
             case BREW:
                 sound.stopAmanitaMusic();
@@ -402,7 +609,7 @@ public class GameWorld {
                 break;
             case CAFFEINE_FOCUS:
                 sound.playSpecialMusic(effectType.musicPath);
-                lorenzo.setGravityMultiplier(1.08f);
+                lorenzo.setGravityMultiplier(0.95f);
                 lorenzo.setJumpGain(-235);
                 lorenzo.setFlyGain(-255);
                 break;
@@ -415,13 +622,14 @@ public class GameWorld {
                 break;
             case SPICY_JETPACK:
                 sound.playSpecialMusic(effectType.musicPath);
+                lorenzo.setGravityMultiplier(0.90f);
                 lorenzo.setFlyGain(-285);
                 lorenzo.setJumpGain(-260);
                 break;
             case CLOUD_CUSHION:
                 sound.playSpecialMusic(effectType.musicPath);
                 lorenzo.setGravityMultiplier(0.64f);
-                scroller.setPlatformWidthMultiplier(1.35f);
+                scroller.setPlatformWidthMultiplier(1.35f, lorenzo);
                 break;
             case DRAGON_ROCKET:
                 sound.playSpecialMusic(effectType.musicPath);
@@ -444,7 +652,7 @@ public class GameWorld {
         int baseSpeed = getCurrentCountry().scrollSpeed;
         switch (activeSpecialType) {
             case RUSH:
-                scroller.scrollSpeed = Math.max(-400, Math.round(baseSpeed * 1.25f));
+                scroller.scrollSpeed = Math.max(-420, Math.round(baseSpeed * 1.15f));
                 break;
             case BREW:
                 scroller.scrollSpeed = Math.round(baseSpeed * 0.82f);
@@ -461,10 +669,10 @@ public class GameWorld {
                 scroller.scrollSpeed = Math.round(baseSpeed * 0.92f);
                 break;
             case SPICY_JETPACK:
-                scroller.scrollSpeed = Math.max(-410, Math.round(baseSpeed * 1.18f));
+                scroller.scrollSpeed = Math.max(-430, Math.round(baseSpeed * 1.18f));
                 break;
             case DRAGON_ROCKET:
-                scroller.scrollSpeed = Math.max(-430, Math.round(baseSpeed * 1.28f));
+                scroller.scrollSpeed = Math.max(-460, Math.round(baseSpeed * 1.28f));
                 break;
             case NEON_COMBO:
                 scroller.scrollSpeed = Math.round(baseSpeed * 0.90f);
@@ -515,7 +723,7 @@ public class GameWorld {
         }
 
         lorenzo.resetGains();
-        scroller.setPlatformWidthMultiplier(1f);
+        scroller.setPlatformWidthMultiplier(1f, lorenzo);
         scroller.scrollSpeed = getCurrentCountry().scrollSpeed;
         scroller.resetScrollSpeedForAll();
     }
@@ -526,31 +734,30 @@ public class GameWorld {
     }
 
     public void paused() {
-        boolean clearedSpecial = specialTriggered;
         currentState = GameState.PAUSED;
-        clearAllSpecialEffects(false);
+        resumeCountdownTimer = 0f;
         scroller.stop();
         lorenzo.pause();
         sound.pauseAllMusic();
-        if (clearedSpecial) {
-            // Remember nothing was playing so resume() restarts the country track cleanly.
-            lastPauseClearedSpecial = true;
+    }
+
+    public void startResumeCountdown() {
+        if (currentState == GameState.PAUSED) {
+            currentState = GameState.RESUMING;
+            resumeCountdownTimer = RESUME_COUNTDOWN_DURATION;
         }
     }
 
     public void resume() {
+        resumeCountdownTimer = 0f;
         scroller.go();
         lorenzo.resume();
         currentState = GameState.RUNNING;
         sound.resumeAllMusic();
-        if (lastPauseClearedSpecial) {
-            lastPauseClearedSpecial = false;
-            sound.startBalticLevity();
-        }
     }
 
     public void onAppPause() {
-        if (currentState == GameState.RUNNING) {
+        if (currentState == GameState.RUNNING || currentState == GameState.RESUMING) {
             paused();
         } else {
             sound.pauseAllMusic();
@@ -558,23 +765,29 @@ public class GameWorld {
     }
 
     public void onAppResume() {
-        if (currentState != GameState.PAUSED) {
+        if (currentState != GameState.PAUSED && currentState != GameState.RESUMING) {
             sound.resumeAllMusic();
         }
     }
-
-    private boolean lastPauseClearedSpecial = false;
 
     public void ready() {
         currentState = GameState.READY;
     }
 
     public void restart() {
-        lastPauseClearedSpecial = false;
-        clearAllSpecialEffects();
-        floorsCleared = 0;
-        currentCountryIndex = 0;
-        previousCountryIndex = 0;
+        clearAllSpecialEffects(false);
+        deathReason = DeathReason.NONE;
+        gameOverElapsed = 0f;
+        resumeCountdownTimer = 0f;
+        lowLardBeepTimer = 0f;
+        cleanLandingStreak = 0;
+        readyTime = 0f;
+        landingDustPending = false;
+        hintedPlatformTypes.clear();
+
+        floorsCleared = startCountryIndex * JourneyConfig.FLOORS_PER_COUNTRY;
+        currentCountryIndex = startCountryIndex;
+        previousCountryIndex = startCountryIndex;
         countryTransitionProgress = 1f;
         bannerTimer = BANNER_DURATION;
         borderFadeTimer = 0f;
@@ -586,20 +799,20 @@ public class GameWorld {
         specialsTriggered = 0;
         runElapsedSeconds = 0f;
 
-        CountryConfig first = journey.getCountry(0);
+        CountryConfig first = journey.getCountry(startCountryIndex);
         lorenzo.setBaseGravity(first.gravity);
         lorenzo.onRestart();
-        scroller.onRestart();
+        scroller.onRestart(startCountryIndex);
 
         currentState = GameState.READY;
         sound.startCountryMusic(first.musicPath);
-        preloadCountryAudio(0);
+        preloadCountryAudio(startCountryIndex);
     }
 
     private void preloadCountryAudio(int countryIndex) {
         CountryConfig curr = journey.getCountry(countryIndex);
         for (com.vocom.GameObjects.Food.Kind k : curr.specialPool) {
-            SpecialEffectType spec = com.vocom.Journey.FoodRegistry.get(k).specialEffectType;
+            SpecialEffectType spec = FoodRegistry.get(k).specialEffectType;
             if (spec != null && spec.musicPath != null) {
                 sound.preloadMusic(spec.musicPath);
             }
@@ -608,7 +821,7 @@ public class GameWorld {
             CountryConfig next = journey.getCountry(countryIndex + 1);
             sound.preloadMusic(next.musicPath);
             for (com.vocom.GameObjects.Food.Kind k : next.specialPool) {
-                SpecialEffectType spec = com.vocom.Journey.FoodRegistry.get(k).specialEffectType;
+                SpecialEffectType spec = FoodRegistry.get(k).specialEffectType;
                 if (spec != null && spec.musicPath != null) {
                     sound.preloadMusic(spec.musicPath);
                 }
@@ -623,6 +836,22 @@ public class GameWorld {
                 break;
             }
         }
+    }
+
+    public boolean consumeLandingDustEvent() {
+        if (landingDustPending) {
+            landingDustPending = false;
+            return true;
+        }
+        return false;
+    }
+
+    public float getLandingDustX() {
+        return landingDustX;
+    }
+
+    public float getLandingDustY() {
+        return landingDustY;
     }
 
     public Lorenzo getLorenzo() {
@@ -649,6 +878,14 @@ public class GameWorld {
         return currentCountryIndex;
     }
 
+    public int getStartCountryIndex() {
+        return startCountryIndex;
+    }
+
+    public boolean isPracticeRun() {
+        return startCountryIndex > 0;
+    }
+
     public float getCountryTransitionProgress() {
         return countryTransitionProgress;
     }
@@ -671,6 +908,10 @@ public class GameWorld {
 
     public int getScore() {
         return getDistanceKm();
+    }
+
+    public int getCleanLandingStreak() {
+        return cleanLandingStreak;
     }
 
     public boolean isSpecialActive() {
@@ -705,6 +946,22 @@ public class GameWorld {
         return spicyRescueAvailable;
     }
 
+    public DeathReason getDeathReason() {
+        return deathReason;
+    }
+
+    public boolean isGameOverButtonLocked() {
+        return (currentState == GameState.GAMEOVER || currentState == GameState.HIGHSCORE)
+                && gameOverElapsed < GAMEOVER_BUTTON_LOCK;
+    }
+
+    public int getResumeCountdownDigit() {
+        if (currentState != GameState.RESUMING) {
+            return 0;
+        }
+        return Math.max(1, (int) Math.ceil((resumeCountdownTimer / RESUME_COUNTDOWN_DURATION) * 3f));
+    }
+
     public boolean isHighScore() {
         return currentState == GameState.HIGHSCORE;
     }
@@ -727,6 +984,10 @@ public class GameWorld {
 
     public boolean isPaused() {
         return currentState == GameState.PAUSED;
+    }
+
+    public boolean isResuming() {
+        return currentState == GameState.RESUMING;
     }
 
     public int getLvl() {

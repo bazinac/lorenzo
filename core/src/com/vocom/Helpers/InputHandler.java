@@ -5,7 +5,6 @@ import com.badlogic.gdx.Input.Keys;
 import com.badlogic.gdx.InputProcessor;
 import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.viewport.Viewport;
-import com.vocom.GameObjects.Lorenzo;
 import com.vocom.GameWorld.GameRenderer;
 import com.vocom.GameWorld.GameWorld;
 import com.vocom.Screens.CreditsScreen;
@@ -15,7 +14,6 @@ import com.vocom.UI.Button;
 
 public class InputHandler implements InputProcessor {
 
-    private Lorenzo myLorenzo;
     private GameWorld myWorld;
     private MenuScreen menu;
     private IntroScreen intro;
@@ -34,7 +32,6 @@ public class InputHandler implements InputProcessor {
         this.credits = null;
         this.myWorld = myWorld;
         this.rend = rend;
-        this.myLorenzo = myWorld.getLorenzo();
         this.viewport = viewport;
     }
 
@@ -78,51 +75,54 @@ public class InputHandler implements InputProcessor {
         if (menu != null) {
             if (isButtonDown(menu.getPlayButton(), worldX, worldY)) {
                 menu.startNewGame();
-            }
-            if (isButtonDown(menu.getExitButton(), worldX, worldY)) {
-                Gdx.app.exit();
-            }
-            if (isButtonDown(menu.getIntroButton(), worldX, worldY)) {
+            } else if (isButtonDown(menu.getAlmanacButton(), worldX, worldY)) {
+                menu.openAlmanac();
+            } else if (isButtonDown(menu.getPracticeButton(), worldX, worldY)) {
+                menu.openPractice();
+            } else if (isButtonDown(menu.getIntroButton(), worldX, worldY)) {
                 menu.playIntro();
-            }
-            if (isButtonDown(menu.getInfoButton(), worldX, worldY)) {
-                menu.playCredits();
-            }
-            if (isButtonDown(menu.getMuteButton(), worldX, worldY)) {
+            } else if (isButtonDown(menu.getMuteButton(), worldX, worldY)) {
                 prefs.setSoundEnabled(!prefs.isSoundEnabled());
+            } else if (isButtonDown(menu.getInfoButton(), worldX, worldY)) {
+                menu.playCredits();
+            } else if (isButtonDown(menu.getExitButton(), worldX, worldY)) {
+                Gdx.app.exit();
             }
         } else if (intro != null) {
             clickCntr++;
-            if (clickCntr > 5) {
+            if (clickCntr >= 2) {
                 intro.skipIntro();
             }
         } else if (credits != null) {
             clickCntr++;
-            if (clickCntr > 5) {
+            if (clickCntr >= 2) {
                 credits.skipCredits();
             }
-        } else {
+        } else if (myWorld != null) {
             if (myWorld.isHighScore() || myWorld.isGameOver()) {
-                if (isButtonDown(rend.getAgainButton(), worldX, worldY)) {
+                if (!myWorld.isGameOverButtonLocked()) {
+                    if (isButtonDown(rend.getAgainButton(), worldX, worldY)) {
+                        myWorld.restart();
+                    } else if (isButtonDown(rend.getExitButton(), worldX, worldY)) {
+                        myWorld.returnToMenu();
+                    }
+                }
+            } else if (myWorld.isPaused()) {
+                if (isButtonDown(rend.getResumeButton(), worldX, worldY)) {
+                    myWorld.startResumeCountdown();
+                } else if (isButtonDown(rend.getRestartButton(), worldX, worldY)) {
                     myWorld.restart();
                 } else if (isButtonDown(rend.getExitButton(), worldX, worldY)) {
                     myWorld.returnToMenu();
                 }
-            } else if (myWorld.isPaused()) {
-                if (isButtonDown(rend.getResumeButton(), worldX, worldY)) {
-                    myWorld.resume();
-                } else if (isButtonDown(rend.getExitButton(), worldX, worldY)) {
-                    myWorld.returnToMenu();
-                }
             } else if (myWorld.isReady()) {
-                myWorld.start();
-                myLorenzo.onClick();
+                myWorld.onPlayerTap();
             } else if (myWorld.isRunning()) {
                 Button pauseBtn = rend.getPauseButton();
                 if (pauseBtn != null && pauseBtn.isTouchDown(worldX, worldY)) {
                     myWorld.paused();
                 } else {
-                    myLorenzo.onClick();
+                    myWorld.onPlayerTap();
                 }
             }
         }
@@ -137,19 +137,22 @@ public class InputHandler implements InputProcessor {
 
         if (menu != null) {
             releaseButton(menu.getPlayButton(), worldX, worldY);
+            releaseButton(menu.getAlmanacButton(), worldX, worldY);
+            releaseButton(menu.getPracticeButton(), worldX, worldY);
             releaseButton(menu.getExitButton(), worldX, worldY);
             releaseButton(menu.getIntroButton(), worldX, worldY);
             releaseButton(menu.getInfoButton(), worldX, worldY);
             releaseButton(menu.getMuteButton(), worldX, worldY);
         } else if (intro != null || credits != null) {
             return false;
-        } else {
+        } else if (myWorld != null) {
             if (myWorld.isHighScore() || myWorld.isGameOver()) {
                 releaseButton(rend.getAgainButton(), worldX, worldY);
                 releaseButton(rend.getExitButton(), worldX, worldY);
             }
             if (myWorld.isPaused()) {
                 releaseButton(rend.getResumeButton(), worldX, worldY);
+                releaseButton(rend.getRestartButton(), worldX, worldY);
                 releaseButton(rend.getExitButton(), worldX, worldY);
             }
             releaseButton(rend.getPauseButton(), worldX, worldY);
@@ -161,17 +164,25 @@ public class InputHandler implements InputProcessor {
     @Override
     public boolean keyDown(int keycode) {
         if (keycode == Keys.SPACE) {
-            if (myWorld != null) {
-                if (myWorld.isReady()) {
-                    myWorld.start();
-                }
-                myLorenzo.onClick();
+            if (myWorld != null && (myWorld.isReady() || myWorld.isRunning())) {
+                myWorld.onPlayerTap();
+                return true;
             }
         } else if (keycode == Keys.BACK) {
-            if (menu != null) Gdx.app.exit();
-            if (credits != null) credits.returnToMenu();
-            if (intro != null) intro.returnToMenu();
-            if (myWorld != null) myWorld.returnToMenu();
+            if (menu != null) {
+                Gdx.app.exit();
+            } else if (credits != null) {
+                credits.returnToMenu();
+            } else if (intro != null) {
+                intro.returnToMenu();
+            } else if (myWorld != null) {
+                if (myWorld.isRunning() || myWorld.isResuming()) {
+                    myWorld.paused();
+                } else {
+                    myWorld.returnToMenu();
+                }
+            }
+            return true;
         }
         return false;
     }

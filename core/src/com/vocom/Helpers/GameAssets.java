@@ -34,6 +34,7 @@ public class GameAssets implements Disposable {
     private static final String TEX_RAINBOW = "data/tex_rainbow.jpg";
     private static final String TEX_JAPAN = "data/tex_japan.jpg";
     private static final String TEX_BG = "data/tex_bg.png";
+    private static final String TEX_FLIGHT_MAP = "data/flight_map.png";
     private static final String[] REGIONAL_HORIZONS = {
         "data/horizon_greece.png",
         "data/horizon_turkey.png",
@@ -64,6 +65,16 @@ public class GameAssets implements Disposable {
     private static final String SFX_FLY = "data/fly.wav";
     private static final String SFX_BONUS = "data/bonus.wav";
     private static final String SFX_MALUS = "data/malus.wav";
+    private static final String SFX_JUMP = "data/sfx_jump.wav";
+    private static final String SFX_LAND = "data/sfx_land.wav";
+    private static final String SFX_BOUNCE = "data/sfx_bounce.wav";
+    private static final String SFX_CRUMBLE = "data/sfx_crumble.wav";
+    private static final String SFX_FAKE = "data/sfx_fake.wav";
+    private static final String SFX_BONK = "data/sfx_bonk.wav";
+    private static final String SFX_SPECIAL = "data/sfx_special.wav";
+    private static final String SFX_BORDER = "data/sfx_border.wav";
+    private static final String SFX_LOW_LARD = "data/sfx_low_lard.wav";
+    private static final String SFX_OINK = "data/sfx_oink.wav";
 
     private static final String FNT_UPHEAVAL = "data/upheaval.fnt";
     private static final String FNT_UPHEAVAL_GRAY = "data/upheaval2.fnt";
@@ -77,7 +88,7 @@ public class GameAssets implements Disposable {
 
     public final TextureRegion vocomLogo, bazinacLogo, gameLogo;
     public final TextureRegion lorenzo, lorenzoRunFront, lorenzoRunBack, lorenzoFly1, lorenzoFly2;
-    public final TextureRegion farm, rainbow, japan, bg, cplatform;
+    public final TextureRegion farm, rainbow, japan, bg, cplatform, flightMap;
     public final TextureRegion cloudLeft, cloudMid, cloudRight;
     public final TextureRegion lardEmpty, lardFull, scoreCoin;
     public final TextureRegion buttonUp, buttonDown, buttonSmallUp, buttonSmallDown;
@@ -86,6 +97,8 @@ public class GameAssets implements Disposable {
     public final Animation<TextureRegion> lorenzoRunAnim, lorenzoFlyAnim;
 
     public final Sound death, flight, bonus, malus;
+    public final Sound jumpSfx, landSfx, bounceSfx, crumbleSfx, fakeSfx, bonkSfx;
+    public final Sound specialSfx, borderSfx, lowLardSfx, oinkSfx;
     public final Music balticLevity, littleFaith, amanitaMusic, beerMusic;
 
     public final BitmapFont fontUpheaval, fontUpheavalGray, fontUpheavalRed, fontUpheavalGreen;
@@ -131,6 +144,13 @@ public class GameAssets implements Disposable {
         Texture bgTex = manager.get(TEX_BG, Texture.class);
         bg = flippedRegion(bgTex, 0, 0, bgTex.getWidth(), bgTex.getHeight());
         horizonCache.put(TEX_BG, bg);
+        if (manager.isLoaded(TEX_FLIGHT_MAP, Texture.class)) {
+            Texture mapTex = manager.get(TEX_FLIGHT_MAP, Texture.class);
+            mapTex.setFilter(TextureFilter.Linear, TextureFilter.Linear);
+            flightMap = flippedRegion(mapTex, 0, 0, mapTex.getWidth(), mapTex.getHeight());
+        } else {
+            flightMap = null;
+        }
         for (String hPath : REGIONAL_HORIZONS) {
             if (manager.isLoaded(hPath, Texture.class)) {
                 Texture hTex = manager.get(hPath, Texture.class);
@@ -216,6 +236,16 @@ public class GameAssets implements Disposable {
         flight = manager.get(SFX_FLY, Sound.class);
         bonus = manager.get(SFX_BONUS, Sound.class);
         malus = manager.get(SFX_MALUS, Sound.class);
+        jumpSfx = getSoundOrFallback(SFX_JUMP, flight);
+        landSfx = getSoundOrFallback(SFX_LAND, bonus);
+        bounceSfx = getSoundOrFallback(SFX_BOUNCE, flight);
+        crumbleSfx = getSoundOrFallback(SFX_CRUMBLE, malus);
+        fakeSfx = getSoundOrFallback(SFX_FAKE, malus);
+        bonkSfx = getSoundOrFallback(SFX_BONK, malus);
+        specialSfx = getSoundOrFallback(SFX_SPECIAL, bonus);
+        borderSfx = getSoundOrFallback(SFX_BORDER, bonus);
+        lowLardSfx = getSoundOrFallback(SFX_LOW_LARD, malus);
+        oinkSfx = getSoundOrFallback(SFX_OINK, bonus);
 
         fontUpheaval = manager.get(FNT_UPHEAVAL, BitmapFont.class);
         fontUpheavalGray = manager.get(FNT_UPHEAVAL_GRAY, BitmapFont.class);
@@ -238,6 +268,9 @@ public class GameAssets implements Disposable {
         manager.load(TEX_RAINBOW, Texture.class);
         manager.load(TEX_JAPAN, Texture.class);
         manager.load(TEX_BG, Texture.class);
+        if (Gdx.files != null && Gdx.files.internal(TEX_FLIGHT_MAP).exists()) {
+            manager.load(TEX_FLIGHT_MAP, Texture.class);
+        }
         if (Gdx.files != null) {
             for (String hPath : REGIONAL_HORIZONS) {
                 if (Gdx.files.internal(hPath).exists()) {
@@ -262,6 +295,16 @@ public class GameAssets implements Disposable {
         manager.load(SFX_FLY, Sound.class);
         manager.load(SFX_BONUS, Sound.class);
         manager.load(SFX_MALUS, Sound.class);
+        loadSoundIfExists(SFX_JUMP);
+        loadSoundIfExists(SFX_LAND);
+        loadSoundIfExists(SFX_BOUNCE);
+        loadSoundIfExists(SFX_CRUMBLE);
+        loadSoundIfExists(SFX_FAKE);
+        loadSoundIfExists(SFX_BONK);
+        loadSoundIfExists(SFX_SPECIAL);
+        loadSoundIfExists(SFX_BORDER);
+        loadSoundIfExists(SFX_LOW_LARD);
+        loadSoundIfExists(SFX_OINK);
 
         BitmapFontLoader.BitmapFontParameter flippedParam = new BitmapFontLoader.BitmapFontParameter();
         flippedParam.flip = true;
@@ -271,6 +314,19 @@ public class GameAssets implements Disposable {
         manager.load(FNT_UPHEAVAL_GREEN, BitmapFont.class, flippedParam);
 
         manager.finishLoading();
+    }
+
+    private void loadSoundIfExists(String path) {
+        if (Gdx.files != null && Gdx.files.internal(path).exists()) {
+            manager.load(path, Sound.class);
+        }
+    }
+
+    private Sound getSoundOrFallback(String path, Sound fallback) {
+        if (manager.isLoaded(path, Sound.class)) {
+            return manager.get(path, Sound.class);
+        }
+        return fallback;
     }
 
     private TextureRegion flippedRegion(Texture texture, int x, int y, int width, int height) {

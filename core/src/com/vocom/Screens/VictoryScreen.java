@@ -20,6 +20,7 @@ import com.badlogic.gdx.math.Vector2;
 import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.Helpers.GameAssets;
+import com.vocom.Helpers.SoundController;
 import com.vocom.Helpers.TweenTimeline;
 import com.vocom.Journey.RunStats;
 import com.vocom.Lorenzo.LorenzoGame;
@@ -42,6 +43,7 @@ public class VictoryScreen implements Screen {
 
     private final LorenzoGame game;
     private final GameAssets assets;
+    private final SoundController sound;
     private final RunStats stats;
 
     private final OrthographicCamera cam;
@@ -74,6 +76,7 @@ public class VictoryScreen implements Screen {
     public VictoryScreen(LorenzoGame game, RunStats stats) {
         this.game = game;
         this.assets = game.getAssets();
+        this.sound = new SoundController(assets, game.getPrefs().isSoundEnabled());
         this.stats = stats;
 
         cam = new OrthographicCamera();
@@ -83,6 +86,8 @@ public class VictoryScreen implements Screen {
 
         initParticles();
         setupTimeline();
+        sound.startCountryMusic("data/music_japan.mp3");
+        sound.playBorderSound();
 
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
         Gdx.input.setInputProcessor(new InputAdapter() {
@@ -94,16 +99,16 @@ public class VictoryScreen implements Screen {
                 int wy = (int) touchPoint.y;
 
                 if (beat < 2) {
-                    // Allow tapping to advance immediately through beats
-                    beat++;
-                    if (beat == 1) doorCloseProgress = 1f;
+                    advanceBeat();
                     return true;
                 }
                 if (playAgainButton != null && (playAgainButton.isTouchDown(wx, wy) || playAgainButton.isClicked(wx, wy))) {
+                    sound.stopAllMusic();
                     VictoryScreen.this.game.setScreen(new GameScreen(VictoryScreen.this.game));
                     return true;
                 }
                 if (menuButton != null && (menuButton.isTouchDown(wx, wy) || menuButton.isClicked(wx, wy))) {
+                    sound.stopAllMusic();
                     VictoryScreen.this.game.setScreen(new MenuScreen(VictoryScreen.this.game));
                     return true;
                 }
@@ -124,12 +129,23 @@ public class VictoryScreen implements Screen {
             @Override
             public boolean keyDown(int keycode) {
                 if (keycode == Input.Keys.BACK) {
+                    sound.stopAllMusic();
                     VictoryScreen.this.game.setScreen(new MenuScreen(VictoryScreen.this.game));
                     return true;
                 }
                 return false;
             }
         });
+    }
+
+    private void advanceBeat() {
+        beat++;
+        if (beat == 1) {
+            doorCloseProgress = 1f;
+            sound.playOinkSound();
+        } else if (beat == 2) {
+            sound.playOinkSound();
+        }
     }
 
     private void initParticles() {
@@ -151,14 +167,20 @@ public class VictoryScreen implements Screen {
                 .call(new Runnable() {
                     @Override
                     public void run() {
-                        if (beat < 1) beat = 1;
+                        if (beat < 1) {
+                            beat = 1;
+                            sound.playOinkSound();
+                        }
                     }
                 })
                 .delay(4.5f)
                 .call(new Runnable() {
                     @Override
                     public void run() {
-                        beat = 2;
+                        if (beat < 2) {
+                            beat = 2;
+                            sound.playOinkSound();
+                        }
                     }
                 });
     }
@@ -294,6 +316,15 @@ public class VictoryScreen implements Screen {
         shapeRenderer.triangle(510f, 445f, 470f, 395f, 535f, 405f);
         shapeRenderer.end();
 
+        // Dark translucent caption scrim over bright Japan photo
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        shapeRenderer.setColor(0.06f, 0.04f, 0.10f, 0.72f);
+        shapeRenderer.rect(120f, 540f, 720f, 152f);
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+
         float bob = (float) Math.sin(runTime * 6f) * 6f;
         batcher.begin();
         // Lorenzo struts in from left; two geisha piggies greet from right (horizontally flipped)
@@ -346,6 +377,15 @@ public class VictoryScreen implements Screen {
         shapeRenderer.setColor(0.86f, 0.20f, 0.25f, 1f);
         shapeRenderer.rect(405f + shakeX, 270f + shakeY, 150f, 118f);
         shapeRenderer.end();
+
+        // Dark translucent caption scrim over bottom captions
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        shapeRenderer.setColor(0.06f, 0.04f, 0.10f, 0.72f);
+        shapeRenderer.rect(190f, 540f, 580f, 150f);
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batcher.begin();
         // Floating "<3" hearts and cheeky captions
@@ -430,19 +470,23 @@ public class VictoryScreen implements Screen {
 
     @Override
     public void hide() {
+        sound.stopAllMusic();
         restoreFonts();
     }
 
     @Override
     public void pause() {
+        sound.pauseAllMusic();
     }
 
     @Override
     public void resume() {
+        sound.resumeAllMusic();
     }
 
     @Override
     public void dispose() {
+        sound.stopAllMusic();
         restoreFonts();
         if (batcher != null) batcher.dispose();
         if (shapeRenderer != null) shapeRenderer.dispose();

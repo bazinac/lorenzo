@@ -19,7 +19,11 @@ public class GameScreen implements Screen {
     private float runTime = 0;
 
     public GameScreen(LorenzoGame game) {
-        world = new GameWorld(GAME_WIDTH, GAME_HEIGHT, game);
+        this(game, 0);
+    }
+
+    public GameScreen(LorenzoGame game, int startCountryIndex) {
+        world = new GameWorld(GAME_WIDTH, GAME_HEIGHT, game, startCountryIndex);
         renderer = new GameRenderer(world, game.getAssets(), game.getPrefs(), GAME_WIDTH, GAME_HEIGHT);
 
         Gdx.input.setInputProcessor(new InputHandler(world, renderer, renderer.getViewport()));

@@ -153,6 +153,12 @@ public class CreditsScreen implements Screen {
         glyphLayout.setText(versionBox, ver);
         float verX = Math.max(marginX, worldW - safeRight - 64f - glyphLayout.width);
         versionBox.draw(batcher, ver, verX, GAME_HEIGHT - 72f);
+
+        versionBox.getData().setScale(1.05f);
+        versionBox.setColor(0.35f, 0.35f, 0.40f, 0.85f);
+        versionBox.draw(batcher, "TAP TWICE TO SKIP", marginX, GAME_HEIGHT - 54f);
+        versionBox.setColor(1f, 1f, 1f, 1f);
+        versionBox.getData().setScale(META_SCALE);
         batcher.end();
     }
 

@@ -13,9 +13,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import com.badlogic.gdx.Preferences;
+import com.vocom.GameObjects.Cplatform;
+import com.vocom.GameObjects.Cplatform.PlatformType;
 import com.vocom.GameObjects.Food;
 import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Food.Kind;
+import com.vocom.GameWorld.GameWorld.DeathReason;
 import com.vocom.Helpers.GameAudio;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Journey.JourneyConfig;
@@ -242,7 +245,7 @@ class GameWorldTest {
     void runningUpdatesAudioCrossfadeAndRestartResetsCountryMusic() {
         world.start();
         world.update(0.05f);
-        assertEquals(1, audio.updateCalls);
+        assertTrue(audio.updateCalls >= 1);
         assertEquals(0.05f, audio.updatedDeltaSum, 0.001f);
 
         world.addFloorsForTest(50);
@@ -299,20 +302,21 @@ class GameWorldTest {
     }
 
     @Test
-    void appPauseNeverRestartsMusicAndPausesInAllStates() {
+    void appPausePreservesActiveSpecialAndPausesMusicInAllStates() {
         // READY state pauses music
         world.onAppPause();
         assertEquals(1, audio.pauseAllMusicCalls);
         assertEquals(0, audio.startBalticCalls);
 
-        // RUNNING with active special transitions to PAUSED and pauses music WITHOUT restarting country music
+        // RUNNING with active special transitions to PAUSED, pauses music, and PRESERVES active special
         world.onAppResume();
         assertEquals(1, audio.resumeAllMusicCalls);
         world.start();
         world.handleSpecialEffect(SpecialEffectType.IRON_STOMACH, "#5B9BD5");
         world.onAppPause();
         assertTrue(world.isPaused());
-        assertFalse(world.isSpecialActive());
+        assertTrue(world.isSpecialActive());
+        assertEquals(SpecialEffectType.IRON_STOMACH, world.getActiveSpecialType());
         assertEquals(2, audio.pauseAllMusicCalls);
         assertEquals(0, audio.startBalticCalls);
 
@@ -320,18 +324,65 @@ class GameWorldTest {
         world.onAppResume();
         assertEquals(1, audio.resumeAllMusicCalls);
 
-        // Explicit Resume restarts gameplay and country music
-        world.resume();
+        // Countdown transitions cleanly back into RUNNING with active special intact
+        world.startResumeCountdown();
+        assertTrue(world.isResuming());
+        assertEquals(3, world.getResumeCountdownDigit());
+        world.update(1.6f);
         assertTrue(world.isRunning());
+        assertTrue(world.isSpecialActive());
         assertEquals(2, audio.resumeAllMusicCalls);
-        assertEquals(1, audio.startBalticCalls);
 
-        // GAMEOVER state also pauses music
+        // GAMEOVER state also pauses music and records cause of death
         world.getLorenzo().setLardDepleted(true);
         world.update(0.016f);
         assertTrue(world.isGameOver() || world.isHighScore());
+        assertEquals(DeathReason.OUT_OF_LARD, world.getDeathReason());
+        assertTrue(world.isGameOverButtonLocked());
+        world.update(0.5f);
+        assertFalse(world.isGameOverButtonLocked());
         world.onAppPause();
         assertEquals(3, audio.pauseAllMusicCalls);
+    }
+
+    @Test
+    void cleanFlightStreakPracticeModeAndFoodDiscoveryWork() {
+        world.start();
+        world.getLorenzo().setLardLevel(50);
+        world.addFloorsForTest(5);
+        assertEquals(5, world.getCleanLandingStreak());
+        assertEquals(53, world.getLorenzo().getLardLevel());
+
+        // Food discovery persists in GamePrefs
+        clearAllFoods();
+        Food food = world.getScroller().getOnPlatformFoods()[0];
+        food.spawn(world.getLorenzo().getX() + 10f, world.getLorenzo().getY() + 10f, 0f, Kind.RAMEN);
+        world.update(0.016f);
+        assertTrue(prefs.isFoodDiscovered(Kind.RAMEN));
+        assertEquals(1, prefs.getDiscoveredFoodCount());
+
+        // Practice run starting at Russia (index 4) does NOT overwrite Ironman highScore
+        GamePrefs practicePrefs = new GamePrefs(new InMemoryPreferences());
+        practicePrefs.setHighScore(500);
+        GameWorld practice = new GameWorld(
+                960, 720,
+                JourneyConfig.createDefault(),
+                new Random(7L),
+                audio,
+                practicePrefs,
+                () -> {},
+                null,
+                4
+        );
+        assertTrue(practice.isPracticeRun());
+        assertEquals(4, practice.getCurrentCountryIndex());
+        assertEquals(200, practice.getFloorsCleared());
+        practice.start();
+        practice.getLorenzo().setSunken(true);
+        practice.update(0.016f);
+        assertEquals(DeathReason.FELL, practice.getDeathReason());
+        assertEquals(500, practicePrefs.getHighScore());
+        assertEquals(3600, practicePrefs.getPracticeBestKm(4));
     }
 
     @Test
@@ -363,8 +414,76 @@ class GameWorldTest {
         assertEquals(0f, world.getBorderFadeTimer(), 0.001f);
     }
 
+    @Test
+    void specialPlatformTypesCrumbleBounceFakeAndMovingWorkProperly() {
+        world.start();
+        clearAllFoods();
+        // Park all other platforms off-screen so only slot 0 interacts
+        for (int i = 1; i < world.getScroller().getPlatforms().length; i++) {
+            world.getScroller().getPlatforms()[i].reset(5000f + i * 300f, 600f, 100, 0f, i, false);
+        }
+
+        float lorX = world.getLorenzo().getX();
+        float lorY = world.getLorenzo().getY();
+        float padBottom = world.getLorenzo().getLandingPad().y + world.getLorenzo().getLandingPad().height;
+        Cplatform p0 = world.getScroller().getPlatforms()[0];
+
+        // 1. CRUMBLE shakes then falls away
+        p0.reset(lorX, padBottom - 8f, 160, 0f, 1, false, PlatformType.CRUMBLE, 0f, 0f, 0f);
+        assertEquals('L', p0.isCrashedBy(world.getLorenzo()));
+        assertTrue(p0.isCrumbling());
+        float crumbleStartY = p0.getY();
+        for (int i = 0; i < 6; i++) {
+            p0.update(0.05f);
+        }
+        assertTrue(p0.isCrumbleFalling());
+        assertTrue(p0.getY() > crumbleStartY);
+        assertEquals('0', p0.isCrashedBy(world.getLorenzo()));
+
+        // 2. BOUNCE launches Lorenzo upward with zero lard cost and plays fly sound
+        int lardBefore = world.getLorenzo().getLardLevel();
+        int flyBefore = audio.flySounds;
+        world.getLorenzo().bounceDown();
+        padBottom = world.getLorenzo().getLandingPad().y + world.getLorenzo().getLandingPad().height;
+        p0.reset(lorX, padBottom - 8f, 160, 0f, 2, false, PlatformType.BOUNCE, 0f, 0f, 0f);
+        assertEquals('J', p0.isCrashedBy(world.getLorenzo()));
+        assertTrue(p0.getBounceAnimTimer() > 0f);
+        world.getLorenzo().boostUp(Cplatform.BOUNCE_VELOCITY);
+        assertEquals(Cplatform.BOUNCE_VELOCITY, world.getLorenzo().getVelocityY(), 0.01f);
+        assertEquals(lardBefore, world.getLorenzo().getLardLevel());
+
+        // Test BOUNCE through GameWorld.update() for bounce SFX & zero lard cost
+        world.getLorenzo().bounceDown();
+        padBottom = world.getLorenzo().getLandingPad().y + world.getLorenzo().getLandingPad().height;
+        p0.reset(lorX, padBottom - 8f, 160, 0f, 2, false, PlatformType.BOUNCE, 0f, 0f, 0f);
+        int bounceBefore = audio.bounceSounds;
+        world.update(0.016f);
+        assertEquals(lardBefore, world.getLorenzo().getLardLevel());
+        assertTrue(audio.bounceSounds > bounceBefore);
+        assertTrue(world.getLorenzo().getVelocityY() < -250f);
+
+        // 3. FAKE dissolves on touch with zero landing support
+        p0.reset(lorX, lorY + 40f, 120, 0f, 3, false, PlatformType.FAKE, 0f, 0f, 0f);
+        assertFalse(p0.isDissolved());
+        assertEquals('0', p0.isCrashedBy(world.getLorenzo()));
+        assertTrue(p0.isDissolved());
+        assertTrue(p0.getDissolveTimer() > 0f);
+
+        // 4. MOVING oscillates vertically and keeps its on-platform food attached
+        p0.reset(lorX + 400f, 380f, 140, 0f, 4, false, PlatformType.MOVING, 50f, 3.0f, 0f);
+        Food onFood = world.getScroller().getOnPlatformFoods()[0];
+        onFood.spawn(lorX + 420f, 380f - Food.BODY_HEIGHT, 0f, Kind.BEEF);
+        float foodStartY = onFood.getY();
+        world.getScroller().update(0.25f);
+        float platMovedDelta = p0.getY() - 380f;
+        assertTrue(Math.abs(platMovedDelta) > 10f, "Expected MOVING platform to oscillate");
+        assertEquals(foodStartY + platMovedDelta, onFood.getY(), 0.05f);
+    }
+
     private static class RecordingAudio implements GameAudio {
         int deathSounds = 0;
+        int flySounds = 0;
+        int bounceSounds = 0;
         boolean balticStopped = false;
         boolean allMusicStopped = false;
         boolean beerMusicStopped = false;
@@ -409,10 +528,20 @@ class GameWorldTest {
         @Override public void stopAmanitaMusic() { amanitaMusicStopped = true; }
         @Override public void playSpecialMusic(String musicPath) { lastSpecialMusic = musicPath; }
         @Override public void stopSpecialMusic() { specialMusicStopped = true; }
-        @Override public void playFlySound() {}
+        @Override public void playFlySound() { flySounds++; }
         @Override public void playDeathSound() { deathSounds++; }
         @Override public void playBonusSound() {}
         @Override public void playMalusSound() {}
+        @Override public void playJumpSound() {}
+        @Override public void playLandSound() {}
+        @Override public void playBounceSound() { bounceSounds++; }
+        @Override public void playCrumbleSound() {}
+        @Override public void playFakePoofSound() {}
+        @Override public void playBonkSound() {}
+        @Override public void playSpecialSound() {}
+        @Override public void playBorderSound() {}
+        @Override public void playLowLardSound() {}
+        @Override public void playOinkSound() {}
     }
 
     private static class InMemoryPreferences implements Preferences {

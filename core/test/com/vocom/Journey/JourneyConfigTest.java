@@ -9,6 +9,8 @@ import org.junit.jupiter.api.Test;
 
 import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Food.Kind;
+import com.vocom.Screens.AlmanacScreen;
+import com.vocom.Screens.PracticeScreen;
 
 class JourneyConfigTest {
 
@@ -51,8 +53,10 @@ class JourneyConfigTest {
             assertAscii(c.bannerSubtitle);
         }
 
-        // Verify Russia features Vodka as special
+        // Verify Georgia & Russia feature signature specials without AMANITA RNG punishment
+        assertFalse(journey.getCountry(3).specialPool.contains(Kind.AMANITA));
         assertTrue(journey.getCountry(4).specialPool.contains(Kind.VODKA));
+        assertFalse(journey.getCountry(4).specialPool.contains(Kind.AMANITA));
         assertEquals(SpecialEffectType.IRON_STOMACH, FoodRegistry.get(Kind.VODKA).specialEffectType);
 
         // Verify all SpecialEffectType entries have pure-ASCII labels, hints, balanced durations, and music paths
@@ -82,6 +86,66 @@ class JourneyConfigTest {
                 assertNotNull(spec.displayName, "Missing displayName for " + kind);
                 assertFalse(spec.displayName.isEmpty(), "Empty displayName for " + kind);
                 assertAscii(spec.displayName);
+            }
+        }
+    }
+
+    @Test
+    void difficultyIncreasesMonotonicallyFromCzechiaToJapan() {
+        JourneyConfig journey = JourneyConfig.createDefault();
+        double prevCrossTime = -1.0;
+        double prevGapRatio = -1.0;
+        double prevRideWindow = Double.MAX_VALUE;
+
+        for (CountryConfig c : journey.getCountries()) {
+            double speed = Math.abs(c.scrollSpeed);
+            double crossTime = c.platformGap / speed;
+            double gapRatio = (c.platformGap * c.gravity) / (2.0 * speed * 210.0);
+            double rideWindow = c.platformWidth / speed;
+
+            if (prevCrossTime >= 0.0) {
+                assertTrue(crossTime >= prevCrossTime - 0.005,
+                        "Gap crossing time shrunk in " + c.displayName + ": " + crossTime + " < " + prevCrossTime);
+                assertTrue(gapRatio > prevGapRatio,
+                        "Single-jump gap ratio must strictly rise in " + c.displayName + ": " + gapRatio + " <= " + prevGapRatio);
+                assertTrue(rideWindow < prevRideWindow,
+                        "Platform ride window must strictly tighten in " + c.displayName + ": " + rideWindow + " >= " + prevRideWindow);
+            }
+
+            prevCrossTime = crossTime;
+            prevGapRatio = gapRatio;
+            prevRideWindow = rideWindow;
+        }
+    }
+
+    @Test
+    void almanacAndPracticeUnlockOnlyCountriesAlreadyReached() {
+        for (int furthest = 0; furthest < JourneyConfig.COUNTRY_COUNT; furthest++) {
+            for (int c = 0; c < JourneyConfig.COUNTRY_COUNT; c++) {
+                boolean expected = c <= furthest;
+                assertEquals(expected, AlmanacScreen.isCountryUnlocked(c, furthest),
+                        "Almanac lock mismatch for country " + c + " when furthest=" + furthest);
+                assertEquals(expected, PracticeScreen.isCountryUnlocked(c, furthest),
+                        "Practice lock mismatch for country " + c + " when furthest=" + furthest);
+            }
+            assertFalse(AlmanacScreen.isCountryUnlocked(-1, furthest));
+            assertFalse(PracticeScreen.isCountryUnlocked(-1, furthest));
+        }
+    }
+
+    @Test
+    void flightMapWaypointsStayWithinSafeBoundsAndHaveClearSeparation() {
+        assertEquals(JourneyConfig.COUNTRY_COUNT, AlmanacScreen.ROUTE_WAYPOINTS.length);
+        for (int i = 0; i < AlmanacScreen.ROUTE_WAYPOINTS.length; i++) {
+            float u = AlmanacScreen.ROUTE_WAYPOINTS[i][0];
+            float v = AlmanacScreen.ROUTE_WAYPOINTS[i][1];
+            assertTrue(u >= 0.05f && u <= 0.95f, "Waypoint u out of bounds at " + i + ": " + u);
+            assertTrue(v >= 0.18f && v <= 0.70f, "Waypoint v out of bounds at " + i + ": " + v);
+            if (i > 0) {
+                float du = u - AlmanacScreen.ROUTE_WAYPOINTS[i - 1][0];
+                float dv = v - AlmanacScreen.ROUTE_WAYPOINTS[i - 1][1];
+                double dist = Math.sqrt(du * du + dv * dv);
+                assertTrue(dist >= 0.06, "Consecutive waypoints too close at " + i + ": " + dist);
             }
         }
     }

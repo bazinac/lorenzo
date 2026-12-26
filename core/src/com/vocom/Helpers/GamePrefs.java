@@ -1,7 +1,11 @@
 package com.vocom.Helpers;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Preferences;
+import com.vocom.GameObjects.Food;
 
 public class GamePrefs {
 
@@ -13,8 +17,11 @@ public class GamePrefs {
     private static final String KEY_FURTHEST_COUNTRY = "furthestCountry";
     private static final String KEY_FURTHEST_FLOOR = "furthestFloor";
     private static final String KEY_VICTORIES = "victoriesCount";
+    private static final String KEY_DISCOVERED_FOODS = "discoveredFoods";
+    private static final String KEY_PRACTICE_BEST_PREFIX = "practiceBest_";
 
     private final Preferences prefs;
+    private final Set<String> discoveredFoods = new HashSet<String>();
 
     public GamePrefs(Preferences prefs) {
         this.prefs = prefs;
@@ -45,6 +52,21 @@ public class GamePrefs {
         }
         if (changed) {
             prefs.flush();
+        }
+        loadDiscoveredFoods();
+    }
+
+    private void loadDiscoveredFoods() {
+        String raw = prefs.getString(KEY_DISCOVERED_FOODS, "");
+        if (raw == null || raw.isEmpty()) {
+            return;
+        }
+        String[] parts = raw.split(",");
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (!trimmed.isEmpty()) {
+                discoveredFoods.add(trimmed);
+            }
         }
     }
 
@@ -117,6 +139,42 @@ public class GamePrefs {
     public void incrementVictories() {
         prefs.putInteger(KEY_VICTORIES, getVictoriesCount() + 1);
         prefs.flush();
+    }
+
+    public void markFoodDiscovered(Food.Kind kind) {
+        if (kind == null || kind == Food.Kind.NOTHING) {
+            return;
+        }
+        if (discoveredFoods.add(kind.name())) {
+            StringBuilder sb = new StringBuilder();
+            for (String name : discoveredFoods) {
+                if (sb.length() > 0) {
+                    sb.append(',');
+                }
+                sb.append(name);
+            }
+            prefs.putString(KEY_DISCOVERED_FOODS, sb.toString());
+            prefs.flush();
+        }
+    }
+
+    public boolean isFoodDiscovered(Food.Kind kind) {
+        return kind != null && discoveredFoods.contains(kind.name());
+    }
+
+    public int getDiscoveredFoodCount() {
+        return discoveredFoods.size();
+    }
+
+    public int getPracticeBestKm(int startCountry) {
+        return prefs.getInteger(KEY_PRACTICE_BEST_PREFIX + startCountry, 0);
+    }
+
+    public void setPracticeBestKm(int startCountry, int km) {
+        if (km > getPracticeBestKm(startCountry)) {
+            prefs.putInteger(KEY_PRACTICE_BEST_PREFIX + startCountry, km);
+            prefs.flush();
+        }
     }
 
 }

@@ -395,10 +395,17 @@ public class IntroScreen implements Screen {
         fontBox.getData().setScale(TEXT_SCALE);
         float textX = Math.max(20f, viewLeft + safeLeft + 56f);
         fontBox.draw(batcher, currentTxt, textX, 40f);
+
+        fontBox.getData().setScale(1.05f);
+        fontBox.setColor(0.25f, 0.25f, 0.30f, 0.85f);
+        fontBox.draw(batcher, "TAP TWICE TO SKIP", viewLeft + worldW - 290f, GAME_HEIGHT - 44f);
+        fontBox.setColor(1f, 1f, 1f, 1f);
+        fontBox.getData().setScale(TEXT_SCALE);
         batcher.end();
     }
 
     public void skipIntro() {
+        prefs.setIntroPlayed(true);
         finishIntro();
     }
 

@@ -10,6 +10,7 @@ public class Food extends Scrollable {
 
     public static final int BODY_WIDTH = 75;
     public static final int BODY_HEIGHT = 75;
+    public static final float MALUS_RADIUS = 26f;
 
     private final Circle body;
 
@@ -74,10 +75,14 @@ public class Food extends Scrollable {
         this.isVisible = another.isVisible;
     }
 
+    private float radiusForEffect() {
+        return effectType == EffectType.MALUS ? MALUS_RADIUS : (BODY_WIDTH / 2f);
+    }
+
     @Override
     public void update(float delta) {
         super.update(delta);
-        body.set(position.x + BODY_WIDTH / 2f, position.y + BODY_HEIGHT / 2f, BODY_WIDTH / 2f);
+        body.set(position.x + BODY_WIDTH / 2f, position.y + BODY_HEIGHT / 2f, radiusForEffect());
     }
 
     public void spawn(float x, float y, float scrollSpeed, Kind kind) {
@@ -96,7 +101,7 @@ public class Food extends Scrollable {
         this.specialEffectType = spec.specialEffectType;
         this.specialTintHex = spec.specialTintHex;
         this.isVisible = spec.effectType != EffectType.NOTHING;
-        body.set(position.x + BODY_WIDTH / 2f, position.y + BODY_HEIGHT / 2f, BODY_WIDTH / 2f);
+        body.set(position.x + BODY_WIDTH / 2f, position.y + BODY_HEIGHT / 2f, radiusForEffect());
     }
 
     public void resetScrollSpeed(int scrollSpeed) {
@@ -105,7 +110,7 @@ public class Food extends Scrollable {
 
     public void nudge(float dx, float dy) {
         position.add(dx, dy);
-        body.set(position.x + BODY_WIDTH / 2f, position.y + BODY_HEIGHT / 2f, BODY_WIDTH / 2f);
+        body.set(position.x + BODY_WIDTH / 2f, position.y + BODY_HEIGHT / 2f, radiusForEffect());
     }
 
     public Food isCrashedBy(Lorenzo lor) {

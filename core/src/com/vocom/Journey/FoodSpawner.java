@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 
+import com.vocom.GameObjects.Cplatform.PlatformType;
 import com.vocom.GameObjects.Food;
 import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Food.Kind;
@@ -55,6 +56,7 @@ public class FoodSpawner {
     private final boolean[] segmentHasSpecial = new boolean[5];
     private boolean specialPending = false;
     private int platformsSinceLastSpecial = 100;
+    private int consecutiveDry = 0;
 
     public FoodSpawner(Random rng) {
         this.rng = rng;
@@ -73,6 +75,7 @@ public class FoodSpawner {
         specialsRemainingInCountry = 0;
         specialPending = false;
         platformsSinceLastSpecial = 100;
+        consecutiveDry = 0;
         for (List<Kind> deck : decks.values()) {
             deck.clear();
         }
@@ -82,12 +85,47 @@ public class FoodSpawner {
                                   float prevY, float platX, float platY, int platWidth, int gap,
                                   boolean isBorderBreather, boolean isFinalApproach,
                                   boolean specialCurrentlyActive) {
+        return nextPair(cfg, floorNumber, prevY, platX, platY, platWidth, gap,
+                isBorderBreather, isFinalApproach, specialCurrentlyActive, PlatformType.NORMAL);
+    }
+
+    public PairPlacement nextPair(CountryConfig cfg, int floorNumber,
+                                  float prevY, float platX, float platY, int platWidth, int gap,
+                                  boolean isBorderBreather, boolean isFinalApproach,
+                                  boolean specialCurrentlyActive, PlatformType platformType) {
+        return nextPair(cfg, floorNumber, prevY, platX, platY, platWidth, gap,
+                isBorderBreather, isFinalApproach, specialCurrentlyActive, platformType, false);
+    }
+
+    public PairPlacement nextPair(CountryConfig cfg, int floorNumber,
+                                  float prevY, float platX, float platY, int platWidth, int gap,
+                                  boolean isBorderBreather, boolean isFinalApproach,
+                                  boolean specialCurrentlyActive, PlatformType platformType, boolean wideChasm) {
         if (cfg.index != activeCountryIndex) {
             initCountry(cfg);
         }
 
         if (bagCursor >= onPlatBag.size()) {
             refillBags(cfg);
+        }
+
+        // Deterministic cross-bag drought guard: never allow >3 consecutive dry clouds on-platform
+        if (consecutiveDry >= 3) {
+            EffectType cur = onPlatBag.get(bagCursor);
+            if (cur == EffectType.NOTHING || cur == EffectType.MALUS) {
+                boolean swapped = false;
+                for (int j = bagCursor + 1; j < onPlatBag.size(); j++) {
+                    EffectType cand = onPlatBag.get(j);
+                    if (cand == EffectType.BONUS || cand == EffectType.NEUTRAL) {
+                        Collections.swap(onPlatBag, bagCursor, j);
+                        swapped = true;
+                        break;
+                    }
+                }
+                if (!swapped) {
+                    onPlatBag.set(bagCursor, EffectType.NEUTRAL);
+                }
+            }
         }
 
         EffectType onType = onPlatBag.get(bagCursor);
@@ -120,7 +158,7 @@ public class FoodSpawner {
         if (!isBorderBreather && !isFinalApproach && !preTransitionZone
                 && specialPending && !specialCurrentlyActive
                 && platformsSinceLastSpecial >= 8) {
-            if (onType == EffectType.NOTHING) {
+            if (onType == EffectType.NOTHING && platformType != PlatformType.FAKE) {
                 onType = EffectType.SPECIAL;
                 specialPending = false;
                 platformsSinceLastSpecial = 0;
@@ -129,6 +167,41 @@ public class FoodSpawner {
                 specialPending = false;
                 platformsSinceLastSpecial = 0;
             }
+        }
+
+        // Platform-specific food safety/reward rules
+        boolean isNarrow = platWidth < cfg.platformWidth * 0.85f;
+        if (platformType == PlatformType.FAKE) {
+            if (onType == EffectType.SPECIAL) {
+                if (airType == EffectType.NOTHING) {
+                    airType = EffectType.SPECIAL;
+                } else {
+                    specialPending = true;
+                }
+                onType = EffectType.NOTHING;
+            } else if (onType == EffectType.MALUS) {
+                onType = rng.nextFloat() < 0.30f ? EffectType.MALUS : EffectType.NOTHING;
+            } else {
+                onType = EffectType.NOTHING;
+            }
+            if (airType == EffectType.NOTHING && rng.nextFloat() < 0.60f) {
+                airType = EffectType.BONUS;
+            }
+        } else if (platformType == PlatformType.BOUNCE || platformType == PlatformType.CRUMBLE || isNarrow) {
+            if (onType == EffectType.MALUS) {
+                onType = EffectType.NOTHING;
+            }
+        }
+
+        // Risk-reward aerial arc bonus over wide chasms
+        if (wideChasm && airType == EffectType.NOTHING && rng.nextFloat() < 0.70f) {
+            airType = EffectType.BONUS;
+        }
+
+        if (onType == EffectType.BONUS || onType == EffectType.NEUTRAL || onType == EffectType.SPECIAL) {
+            consecutiveDry = 0;
+        } else {
+            consecutiveDry++;
         }
 
         platformsSinceLastSpecial++;

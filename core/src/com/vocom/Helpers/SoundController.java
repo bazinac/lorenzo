@@ -475,4 +475,74 @@ public class SoundController implements GameAudio {
         }
     }
 
+    @Override
+    public void playJumpSound() {
+        if (soundEnabled && assets.jumpSfx != null) {
+            assets.jumpSfx.play(0.65f);
+        }
+    }
+
+    @Override
+    public void playLandSound() {
+        if (soundEnabled && assets.landSfx != null) {
+            assets.landSfx.play(0.55f);
+        }
+    }
+
+    @Override
+    public void playBounceSound() {
+        if (soundEnabled && assets.bounceSfx != null) {
+            assets.bounceSfx.play(0.8f);
+        }
+    }
+
+    @Override
+    public void playCrumbleSound() {
+        if (soundEnabled && assets.crumbleSfx != null) {
+            assets.crumbleSfx.play(0.75f);
+        }
+    }
+
+    @Override
+    public void playFakePoofSound() {
+        if (soundEnabled && assets.fakeSfx != null) {
+            assets.fakeSfx.play(0.7f);
+        }
+    }
+
+    @Override
+    public void playBonkSound() {
+        if (soundEnabled && assets.bonkSfx != null) {
+            assets.bonkSfx.play(0.75f);
+        }
+    }
+
+    @Override
+    public void playSpecialSound() {
+        if (soundEnabled && assets.specialSfx != null) {
+            assets.specialSfx.play(0.85f);
+        }
+    }
+
+    @Override
+    public void playBorderSound() {
+        if (soundEnabled && assets.borderSfx != null) {
+            assets.borderSfx.play(0.8f);
+        }
+    }
+
+    @Override
+    public void playLowLardSound() {
+        if (soundEnabled && assets.lowLardSfx != null) {
+            assets.lowLardSfx.play(0.6f);
+        }
+    }
+
+    @Override
+    public void playOinkSound() {
+        if (soundEnabled && assets.oinkSfx != null) {
+            assets.oinkSfx.play(0.85f);
+        }
+    }
+
 }
