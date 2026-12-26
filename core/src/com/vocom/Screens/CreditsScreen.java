@@ -16,6 +16,7 @@ import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.InputHandler;
+import com.vocom.Helpers.L10n;
 import com.vocom.Helpers.TweenTimeline;
 import com.vocom.Lorenzo.LorenzoGame;
 
@@ -63,20 +64,10 @@ public class CreditsScreen implements Screen {
         versionBox.getData().setScale(META_SCALE);
         versionBox.setColor(1, 1, 1, 0);
 
-        main = "DEV:\n"
-                + "  Vojtech Bazinac\n\n"
-                + "MUSIC:\n"
-                + "  Kevin MacLeod (incompetech.com)\n"
-                + "  Licensed under CC-BY 4.0\n"
-                + "  Klankbeeld\n\n"
-                + "ART & PHOTOS:\n"
-                + "  Wikimedia Commons / CC0 contributors\n\n"
-                + "SPECIAL THANKS:\n"
-                + "  Kilobolt\n\n"
-                + "(c) Vojtech Bazinac, 2014-2026";
+        main = L10n.t("credits.main");
 
-        ver = "BUILD: " + GameAssets.BUILD_VERSION;
-        hiscore = "HIGHSCORE: " + game.getPrefs().getHighScore() + " KM";
+        ver = L10n.tf("credits.build_fmt", GameAssets.BUILD_VERSION);
+        hiscore = L10n.tf("credits.highscore_fmt", game.getPrefs().getHighScore());
 
         setupTimeline();
     }
@@ -156,7 +147,7 @@ public class CreditsScreen implements Screen {
 
         versionBox.getData().setScale(1.05f);
         versionBox.setColor(0.35f, 0.35f, 0.40f, 0.85f);
-        versionBox.draw(batcher, "TAP TWICE TO SKIP", marginX, GAME_HEIGHT - 54f);
+        versionBox.draw(batcher, L10n.t("credits.skip_hint"), marginX, GAME_HEIGHT - 54f);
         versionBox.setColor(1f, 1f, 1f, 1f);
         versionBox.getData().setScale(META_SCALE);
         batcher.end();

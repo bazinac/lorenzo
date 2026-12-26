@@ -21,6 +21,8 @@ import com.vocom.GameObjects.Food.Kind;
 import com.vocom.GameWorld.GameWorld.DeathReason;
 import com.vocom.Helpers.GameAudio;
 import com.vocom.Helpers.GamePrefs;
+import com.vocom.Helpers.L10n;
+import com.vocom.Helpers.LeaderboardService;
 import com.vocom.Journey.JourneyConfig;
 import com.vocom.Journey.RunStats;
 import com.vocom.Journey.SpecialEffectType;
@@ -35,6 +37,7 @@ class GameWorldTest {
 
     @BeforeEach
     void setUp() {
+        L10n.setCzech(false);
         audio = new RecordingAudio();
         prefs = new GamePrefs(new InMemoryPreferences());
         returnedToMenu = false;
@@ -546,6 +549,108 @@ class GameWorldTest {
         float platMovedDelta = p0.getY() - 380f;
         assertTrue(Math.abs(platMovedDelta) > 10f, "Expected MOVING platform to oscillate");
         assertEquals(foodStartY + platMovedDelta, onFood.getY(), 0.05f);
+    }
+
+    @Test
+    void ironmanSubmitsLeaderboardsWhilePracticeDoesNot() {
+        RecordingLeaderboardService lb = new RecordingLeaderboardService();
+
+        // 1. Ironman Game Over submits distanceKm only (not victoryTimeMs)
+        GameWorld ironman = new GameWorld(
+                960, 720,
+                JourneyConfig.createDefault(),
+                new Random(11L),
+                audio,
+                new GamePrefs(new InMemoryPreferences()),
+                () -> {},
+                stats -> {},
+                0,
+                lb
+        );
+        ironman.start();
+        ironman.addFloorsForTest(12); // 216 km
+        ironman.getLorenzo().setLardDepleted(true);
+        ironman.update(0.016f);
+        assertEquals(1, lb.distanceCalls);
+        assertEquals(216, lb.lastDistanceKm);
+        assertEquals(0, lb.victoryTimeCalls);
+
+        // 2. Ironman Victory submits 9000 km and victoryTimeMs > 0
+        GameWorld ironmanWin = new GameWorld(
+                960, 720,
+                JourneyConfig.createDefault(),
+                new Random(13L),
+                audio,
+                new GamePrefs(new InMemoryPreferences()),
+                () -> {},
+                stats -> {},
+                0,
+                lb
+        );
+        ironmanWin.start();
+        ironmanWin.update(0.05f);
+        ironmanWin.addFloorsForTest(500);
+        assertTrue(ironmanWin.isVictory());
+        assertEquals(2, lb.distanceCalls);
+        assertEquals(JourneyConfig.TOTAL_KM, lb.lastDistanceKm);
+        assertEquals(1, lb.victoryTimeCalls);
+        assertTrue(lb.lastVictoryTimeMs > 0L);
+
+        // 3. Practice Game Over submits neither
+        GameWorld practiceFail = new GameWorld(
+                960, 720,
+                JourneyConfig.createDefault(),
+                new Random(17L),
+                audio,
+                new GamePrefs(new InMemoryPreferences()),
+                () -> {},
+                stats -> {},
+                5,
+                lb
+        );
+        practiceFail.start();
+        practiceFail.getLorenzo().setSunken(true);
+        practiceFail.update(0.016f);
+        assertEquals(2, lb.distanceCalls);
+        assertEquals(1, lb.victoryTimeCalls);
+
+        // 4. Practice Victory submits neither
+        GameWorld practiceWin = new GameWorld(
+                960, 720,
+                JourneyConfig.createDefault(),
+                new Random(19L),
+                audio,
+                new GamePrefs(new InMemoryPreferences()),
+                () -> {},
+                stats -> {},
+                9,
+                lb
+        );
+        practiceWin.start();
+        practiceWin.addFloorsForTest(50);
+        assertTrue(practiceWin.isVictory());
+        assertEquals(2, lb.distanceCalls);
+        assertEquals(1, lb.victoryTimeCalls);
+    }
+
+    private static class RecordingLeaderboardService implements LeaderboardService {
+        int distanceCalls = 0;
+        int lastDistanceKm = 0;
+        int victoryTimeCalls = 0;
+        long lastVictoryTimeMs = 0L;
+
+        @Override public boolean isSupported() { return true; }
+        @Override public boolean isConfigured() { return true; }
+        @Override public void signIn() {}
+        @Override public void submitDistanceKm(int distanceKm) {
+            distanceCalls++;
+            lastDistanceKm = distanceKm;
+        }
+        @Override public void submitVictoryTimeMs(long durationMs) {
+            victoryTimeCalls++;
+            lastVictoryTimeMs = durationMs;
+        }
+        @Override public void showLeaderboards() {}
     }
 
     private static class RecordingAudio implements GameAudio {

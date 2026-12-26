@@ -14,6 +14,8 @@ import com.vocom.GameObjects.Lorenzo;
 import com.vocom.GameObjects.ScrollHandler;
 import com.vocom.Helpers.GameAudio;
 import com.vocom.Helpers.GamePrefs;
+import com.vocom.Helpers.L10n;
+import com.vocom.Helpers.LeaderboardService;
 import com.vocom.Helpers.SoundController;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.FoodRegistry;
@@ -45,6 +47,7 @@ public class GameWorld {
     private DeathReason deathReason = DeathReason.NONE;
     private final GameAudio sound;
     private final GamePrefs prefs;
+    private final LeaderboardService leaderboard;
     private final Runnable onReturnToMenu;
     private final VictoryListener onVictory;
     private final int startCountryIndex;
@@ -126,27 +129,35 @@ public class GameWorld {
                         game.setScreen(new VictoryScreen(game, stats));
                     }
                 },
-                startCountryIndex
+                startCountryIndex,
+                game.getLeaderboardService()
         );
     }
 
     public GameWorld(int gameWidth, int gameHeight, GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu) {
-        this(gameWidth, gameHeight, JourneyConfig.createDefault(), new Random(42L), sound, prefs, onReturnToMenu, null, 0);
+        this(gameWidth, gameHeight, JourneyConfig.createDefault(), new Random(42L), sound, prefs, onReturnToMenu, null, 0, LeaderboardService.NOOP);
     }
 
     public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
                      GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory) {
-        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, 0);
+        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, 0, LeaderboardService.NOOP);
     }
 
     public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
                      GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory,
                      int startCountryIndex) {
+        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, startCountryIndex, LeaderboardService.NOOP);
+    }
+
+    public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
+                     GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory,
+                     int startCountryIndex, LeaderboardService leaderboard) {
         this.gameHeight = gameHeight;
         this.gameWidth = gameWidth;
         this.journey = journey;
         this.sound = sound;
         this.prefs = prefs;
+        this.leaderboard = leaderboard != null ? leaderboard : LeaderboardService.NOOP;
         this.onReturnToMenu = onReturnToMenu;
         this.onVictory = onVictory;
         this.startCountryIndex = Math.max(0, Math.min(journey.getCountryCount() - 1, startCountryIndex));
@@ -276,7 +287,7 @@ public class GameWorld {
                 lorenzo.boostUp(-320f);
                 lorenzo.grantUndersideImmunity(0.40f);
                 sound.playBounceSound();
-                setToast("SPICY RESCUE!", EffectType.SPECIAL);
+                setToast(L10n.t("toast.spicy_rescue"), EffectType.SPECIAL);
             } else if (activeSpecialType == SpecialEffectType.DRAGON_ROCKET
                     && lorenzo.getY() > gameHeight - lorenzo.getHeight() - 12f) {
                 lorenzo.clampBottom(gameHeight - lorenzo.getHeight() - 12f);
@@ -390,7 +401,7 @@ public class GameWorld {
             lorenzo.changeFat(CLEAN_STREAK_REWARD, false);
             sound.playBonusSound();
             if (lastEatenTimer <= 0.1f) {
-                setToast("LANDING STREAK +" + CLEAN_STREAK_REWARD + "!", EffectType.BONUS);
+                setToast(L10n.tf("toast.landing_streak_fmt", CLEAN_STREAK_REWARD), EffectType.BONUS);
             }
         }
     }
@@ -412,16 +423,16 @@ public class GameWorld {
                 hintedPlatformTypes.add(type);
                 switch (type) {
                     case BOUNCE:
-                        setToast("BOUNCE CLOUD - FREE LAUNCH!", EffectType.BONUS);
+                        setToast(L10n.t("toast.hint_bounce"), EffectType.BONUS);
                         break;
                     case CRUMBLE:
-                        setToast("STORM CLOUD - JUMP FAST!", EffectType.NEUTRAL);
+                        setToast(L10n.t("toast.hint_crumble"), EffectType.NEUTRAL);
                         break;
                     case MOVING:
-                        setToast("MOVING CLOUD - TIME IT!", EffectType.NEUTRAL);
+                        setToast(L10n.t("toast.hint_moving"), EffectType.NEUTRAL);
                         break;
                     case FAKE:
-                        setToast("MIRAGE CLOUD - DON'T LAND!", EffectType.MALUS);
+                        setToast(L10n.t("toast.hint_fake"), EffectType.MALUS);
                         break;
                     default:
                         break;
@@ -456,13 +467,13 @@ public class GameWorld {
         } else if (eff == EffectType.MALUS) {
             if (activeSpecialType == SpecialEffectType.IRON_STOMACH) {
                 effectiveLard = 3;
-                toastSuffix = " SMASH!";
+                toastSuffix = L10n.t("toast.smash");
                 toastEffect = EffectType.BONUS;
                 sound.playBonusSound();
             } else if (activeSpecialType == SpecialEffectType.SUPRA_FEAST
                     || activeSpecialType == SpecialEffectType.ZEN_BLOSSOM) {
                 effectiveLard = 0;
-                toastSuffix = " SAFE";
+                toastSuffix = L10n.t("toast.safe");
                 toastEffect = EffectType.NEUTRAL;
                 sound.playBonusSound();
             } else {
@@ -475,14 +486,14 @@ public class GameWorld {
             }
         } else if (eff == EffectType.SPECIAL) {
             specialsTriggered++;
-            activeSpecialSourceName = pickedFood.getDisplayName();
+            activeSpecialSourceName = L10n.foodName(pickedFood.getKind());
             toastSuffix = "!";
             handleSpecialEffect(pickedFood.getSpecialEffectType(), pickedFood.getSpecialTintHex());
             sound.playSpecialSound();
         }
 
         lorenzo.changeFat(effectiveLard, false);
-        recordEatenFood(pickedFood.getDisplayName(), effectiveLard, toastEffect, toastSuffix);
+        recordEatenFood(L10n.foodName(pickedFood.getKind()), effectiveLard, toastEffect, toastSuffix);
     }
 
     private void onFloorCleared() {
@@ -550,6 +561,9 @@ public class GameWorld {
         } else {
             currentState = GameState.GAMEOVER;
         }
+        if (km > 0) {
+            leaderboard.submitDistanceKm(km);
+        }
     }
 
     private void triggerVictory() {
@@ -574,6 +588,8 @@ public class GameWorld {
             prefs.setFurthestCountry(journey.getCountryCount() - 1);
             prefs.setFurthestFloor(JourneyConfig.TOTAL_FLOORS);
             prefs.incrementVictories();
+            leaderboard.submitDistanceKm(km);
+            leaderboard.submitVictoryTimeMs(Math.max(1L, Math.round(runElapsedSeconds * 1000.0)));
         }
 
         if (onVictory != null) {

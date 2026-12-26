@@ -26,6 +26,7 @@ import com.vocom.GameObjects.ScrollHandler;
 import com.vocom.GameWorld.GameWorld.DeathReason;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
+import com.vocom.Helpers.L10n;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.CountryConfig.AmbientParticles;
 import com.vocom.Journey.JourneyConfig;
@@ -721,7 +722,7 @@ public class GameRenderer {
         float timer = myWorld.getSpecialTimer();
         boolean expiring = timer <= 2.0f;
 
-        String title = type.label;
+        String title = L10n.specialLabel(type);
         if (type == SpecialEffectType.NEON_COMBO && myWorld.getSpecialComboCount() > 0) {
             title = title + " X" + myWorld.getSpecialComboCount();
         }
@@ -746,9 +747,9 @@ public class GameRenderer {
         }
         assets.fontUpheaval.draw(batcher, line1, tx1, y + 8f);
 
-        String hint = type.hint;
+        String hint = L10n.specialHint(type);
         if (type == SpecialEffectType.SPICY_JETPACK && !myWorld.isSpicyRescueAvailable()) {
-            hint = "FLAME FLY (SAVER USED)";
+            hint = L10n.t("hud.spicy_saver_used");
         }
         if (hint != null && !hint.isEmpty()) {
             assets.fontUpheaval.getData().setScale(TB * 0.58f);
@@ -769,7 +770,7 @@ public class GameRenderer {
     }
 
     private void drawReadyControlsHint() {
-        String go = "TAP TO FLY!";
+        String go = L10n.t("hud.tap_to_fly");
         assets.fontUpheaval.getData().setScale(TB * 1.15f);
         glyphLayout.setText(assets.fontUpheaval, go);
         float gx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
@@ -779,9 +780,14 @@ public class GameRenderer {
         assets.fontUpheaval.setColor(1f, 0.94f, 0.45f, 1f);
         assets.fontUpheaval.draw(batcher, go, gx, gy);
 
-        String sub = "TAP: JUMP  |  AIR TAP: FLAP (BURNS LARD)";
+        String sub = L10n.t("hud.ready_hint");
         assets.fontUpheaval.getData().setScale(TB * 0.68f);
         glyphLayout.setText(assets.fontUpheaval, sub);
+        float maxSubW = gameWidth - 64f;
+        if (glyphLayout.width > maxSubW && maxSubW > 1f) {
+            assets.fontUpheaval.getData().setScale(TB * 0.68f * (maxSubW / glyphLayout.width));
+            glyphLayout.setText(assets.fontUpheaval, sub);
+        }
         float sx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
         float sy = gy + 48f;
         assets.fontUpheaval.setColor(0f, 0f, 0f, 0.55f);
@@ -794,7 +800,7 @@ public class GameRenderer {
     }
 
     private void drawPracticeBadge() {
-        String badge = "PRACTICE";
+        String badge = L10n.t("hud.practice");
         assets.fontUpheaval.getData().setScale(TB * 0.55f);
         float bx = HUD_LEFT;
         float by = HUD_TOP + FLAG_H + 10f;
@@ -817,7 +823,7 @@ public class GameRenderer {
 
         batcher.begin();
         batcher.enableBlending();
-        String title = "PAUSED";
+        String title = L10n.t("hud.paused");
         assets.fontUpheaval.getData().setScale(TB * 1.4f);
         glyphLayout.setText(assets.fontUpheaval, title);
         float tx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
@@ -831,9 +837,9 @@ public class GameRenderer {
         restartButton.draw(batcher);
         exitButton.draw(batcher);
 
-        drawLabelCentered(assets.fontUpheavalGray, "RESUME", resumeButton);
-        drawLabelCentered(assets.fontUpheavalGray, "RESTART", restartButton);
-        drawLabelCentered(assets.fontUpheavalGray, "EXIT", exitButton);
+        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.resume"), resumeButton);
+        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.restart"), restartButton);
+        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.exit"), exitButton);
         batcher.end();
     }
 
@@ -891,10 +897,15 @@ public class GameRenderer {
 
         // Explicit cause of death
         String cause = myWorld.getDeathReason() == DeathReason.OUT_OF_LARD
-                ? "OUT OF LARD!"
-                : "FELL INTO THE SKY!";
+                ? L10n.t("hud.out_of_lard")
+                : L10n.t("hud.fell_from_sky");
         assets.fontUpheavalRed.getData().setScale(TB * 1.45f);
         glyphLayout.setText(assets.fontUpheavalRed, cause);
+        float maxCauseW = gameWidth - 64f;
+        if (glyphLayout.width > maxCauseW && maxCauseW > 1f) {
+            assets.fontUpheavalRed.getData().setScale(TB * 1.45f * (maxCauseW / glyphLayout.width));
+            glyphLayout.setText(assets.fontUpheavalRed, cause);
+        }
         float cx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
         assets.fontUpheavalRed.setColor(0f, 0f, 0f, 0.65f);
         assets.fontUpheavalRed.draw(batcher, cause, cx + 3f, 193f);
@@ -907,8 +918,8 @@ public class GameRenderer {
 
         int kmLeft = Math.max(0, JourneyConfig.TOTAL_KM - myWorld.getDistanceKm());
         String rem = myWorld.isPracticeRun()
-                ? "PRACTICE RUN  |  " + kmLeft + " KM TO JAPAN"
-                : kmLeft + " KM REMAINING TO JAPAN";
+                ? L10n.tf("hud.km_rem_practice_fmt", kmLeft)
+                : L10n.tf("hud.km_rem_fmt", kmLeft);
         assets.fontUpheaval.getData().setScale(TB * 0.68f);
         glyphLayout.setText(assets.fontUpheaval, rem);
         float rx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
@@ -919,8 +930,8 @@ public class GameRenderer {
 
         againButton.draw(batcher);
         exitButton.draw(batcher);
-        drawLabelCentered(assets.fontUpheavalGray, "TRY AGAIN", againButton);
-        drawLabelCentered(assets.fontUpheavalGray, "EXIT", exitButton);
+        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.try_again"), againButton);
+        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.exit"), exitButton);
         batcher.end();
     }
 
@@ -963,14 +974,15 @@ public class GameRenderer {
         assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
 
         if (lorenzo.isFreeJumpMode()) {
+            String freeText = L10n.t("hud.free");
             assets.fontUpheavalGreen.getData().setScale(TB * 0.52f);
-            glyphLayout.setText(assets.fontUpheavalGreen, "FREE");
+            glyphLayout.setText(assets.fontUpheavalGreen, freeText);
             float fx = jx + (jw - glyphLayout.width) / 2f;
             float fy = HUD_TOP + jh * 0.72f;
             assets.fontUpheavalGreen.setColor(0f, 0f, 0f, 0.7f);
-            assets.fontUpheavalGreen.draw(batcher, "FREE", fx + 1.5f, fy + 1.5f);
+            assets.fontUpheavalGreen.draw(batcher, freeText, fx + 1.5f, fy + 1.5f);
             assets.fontUpheavalGreen.setColor(0.55f, 1f, 0.62f, 1f);
-            assets.fontUpheavalGreen.draw(batcher, "FREE", fx, fy);
+            assets.fontUpheavalGreen.draw(batcher, freeText, fx, fy);
             assets.fontUpheavalGreen.setColor(1f, 1f, 1f, 1f);
             assets.fontUpheavalGreen.getData().setScale(TB);
         }
@@ -1429,8 +1441,8 @@ public class GameRenderer {
             return;
         }
 
-        String title = "COUNTRY " + (cfg.index + 1) + "/10: " + cfg.displayName;
-        String sub = cfg.bannerSubtitle + " (" + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " KM)";
+        String title = L10n.tf("hud.country_banner_fmt", cfg.index + 1, L10n.countryName(cfg));
+        String sub = L10n.countrySubtitle(cfg) + " (" + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " KM)";
 
         assets.fontUpheaval.getData().setScale(TB * 0.8f);
         glyphLayout.setText(assets.fontUpheaval, title);
@@ -1491,11 +1503,11 @@ public class GameRenderer {
         String t;
         if (myWorld.isPracticeRun()) {
             int best = prefs.getPracticeBestKm(myWorld.getStartCountryIndex());
-            t = "FLEW " + myWorld.getDistanceKm() + " KM (" + cfg.displayName + "). BEST: " + best + " KM";
+            t = L10n.tf("hud.score_practice_fmt", myWorld.getDistanceKm(), L10n.countryName(cfg), best);
         } else if (myWorld.isHighScore()) {
-            t = "NEW RECORD! " + prefs.getHighScore() + " KM (" + cfg.displayName + ")";
+            t = L10n.tf("hud.score_new_record_fmt", prefs.getHighScore(), L10n.countryName(cfg));
         } else {
-            t = "FLEW " + prefs.getLastScore() + " KM (" + cfg.displayName + "). BEST: " + prefs.getHighScore() + " KM";
+            t = L10n.tf("hud.score_normal_fmt", prefs.getLastScore(), L10n.countryName(cfg), prefs.getHighScore());
         }
 
         float scale = TB * 0.9f;

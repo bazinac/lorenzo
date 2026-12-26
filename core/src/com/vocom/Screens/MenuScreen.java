@@ -20,6 +20,7 @@ import com.vocom.GameWorld.CountryFlagRenderer;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.InputHandler;
+import com.vocom.Helpers.L10n;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.JourneyConfig;
 import com.vocom.Lorenzo.LorenzoGame;
@@ -31,12 +32,12 @@ public class MenuScreen implements Screen {
     private static final float GAME_HEIGHT = 720f;
     private static final float MAX_W = 2000f;
     private static final float BTN_MARGIN_X = 48f;
-    private static final float HERO_BTN_H = 74f;
-    private static final float HERO_GAP_Y = 28f;
-    private static final float SECTION_GAP_Y = 48f;
-    private static final float UTIL_BTN_H = 68f;
+    private static final float HERO_BTN_H = 70f;
+    private static final float HERO_GAP_Y = 22f;
+    private static final float SECTION_GAP_Y = 36f;
+    private static final float UTIL_BTN_H = 64f;
     private static final float UTIL_GAP_X = 24f;
-    private static final float UTIL_GAP_Y = 28f;
+    private static final float UTIL_GAP_Y = 22f;
     private static final float HERO_LABEL_SCALE = 1.48f;
     private static final float UTIL_LABEL_SCALE = 1.24f;
     private static final int TOTAL_FOOD_COUNT = Food.Kind.values().length - 1; // exclude NOTHING
@@ -57,8 +58,8 @@ public class MenuScreen implements Screen {
     private float safeRight = 0f;
     private boolean passportOpen = false;
 
-    private Button playButton, practiceButton, almanacButton, exitButton, introButton, muteButton, infoButton;
-    private Button passportButton;
+    private Button playButton, practiceButton, almanacButton, exitButton, storyButton, tutorialButton, muteButton, infoButton;
+    private Button passportButton, leaderboardButton, languageButton, passportLeaderboardButton;
 
     public MenuScreen(LorenzoGame g) {
         this.game = g;
@@ -81,11 +82,15 @@ public class MenuScreen implements Screen {
         playButton = new Button(0, 0, 100, HERO_BTN_H, buttonUp, buttonDown);
         practiceButton = new Button(0, 0, 100, HERO_BTN_H, buttonUp, buttonDown);
         almanacButton = new Button(0, 0, 100, HERO_BTN_H, buttonUp, buttonDown);
-        introButton = new Button(0, 0, 100, UTIL_BTN_H, buttonUp, buttonDown);
+        storyButton = new Button(0, 0, 100, UTIL_BTN_H, buttonUp, buttonDown);
+        tutorialButton = new Button(0, 0, 100, UTIL_BTN_H, buttonUp, buttonDown);
         infoButton = new Button(0, 0, 100, UTIL_BTN_H, buttonUp, buttonDown);
         muteButton = new Button(0, 0, 100, UTIL_BTN_H, buttonUp, buttonDown);
         exitButton = new Button(0, 0, 100, UTIL_BTN_H, buttonUp, buttonDown);
         passportButton = new Button(0, 0, 148, 200, buttonUp, buttonDown);
+        leaderboardButton = new Button(0, 0, 76, 76, buttonUp, buttonDown);
+        languageButton = new Button(0, 0, 76, 76, buttonUp, buttonDown);
+        passportLeaderboardButton = new Button(0, 0, 268, 44, buttonUp, buttonDown);
 
         layoutElements();
         batcher = new SpriteBatch();
@@ -112,7 +117,7 @@ public class MenuScreen implements Screen {
         float btnX = worldW - safeRight - marginX - panelW;
 
         float heroBlockH = 3f * HERO_BTN_H + 2f * HERO_GAP_Y;
-        float utilBlockH = 2f * UTIL_BTN_H + UTIL_GAP_Y;
+        float utilBlockH = 3f * UTIL_BTN_H + 2f * UTIL_GAP_Y;
         float totalH = heroBlockH + SECTION_GAP_Y + utilBlockH;
         float startY = (GAME_HEIGHT - totalH) * 0.5f;
 
@@ -121,16 +126,20 @@ public class MenuScreen implements Screen {
         practiceButton.setBounds(btnX, startY + (HERO_BTN_H + HERO_GAP_Y), panelW, HERO_BTN_H);
         almanacButton.setBounds(btnX, startY + 2f * (HERO_BTN_H + HERO_GAP_Y), panelW, HERO_BTN_H);
 
-        // 2x2 utility grid separated below
+        // Utility section: STORY | TUTORIAL, SOUND | INFO, EXIT
         float utilY = startY + heroBlockH + SECTION_GAP_Y;
         float utilW = (panelW - UTIL_GAP_X) * 0.5f;
-        introButton.setBounds(btnX, utilY, utilW, UTIL_BTN_H);
-        infoButton.setBounds(btnX + utilW + UTIL_GAP_X, utilY, utilW, UTIL_BTN_H);
+        storyButton.setBounds(btnX, utilY, utilW, UTIL_BTN_H);
+        tutorialButton.setBounds(btnX + utilW + UTIL_GAP_X, utilY, utilW, UTIL_BTN_H);
         muteButton.setBounds(btnX, utilY + UTIL_BTN_H + UTIL_GAP_Y, utilW, UTIL_BTN_H);
-        exitButton.setBounds(btnX + utilW + UTIL_GAP_X, utilY + UTIL_BTN_H + UTIL_GAP_Y, utilW, UTIL_BTN_H);
+        infoButton.setBounds(btnX + utilW + UTIL_GAP_X, utilY + UTIL_BTN_H + UTIL_GAP_Y, utilW, UTIL_BTN_H);
+        exitButton.setBounds(btnX, utilY + 2f * (UTIL_BTN_H + UTIL_GAP_Y), panelW, UTIL_BTN_H);
 
         // Compact collapsible passport button in bottom-left corner
         passportButton.setBounds(safeLeft + 26f, GAME_HEIGHT - 216f, 148f, 200f);
+        leaderboardButton.setBounds(safeLeft + 188f, GAME_HEIGHT - 102f, 76f, 76f);
+        float langX = isLeaderboardSupported() ? safeLeft + 278f : safeLeft + 188f;
+        languageButton.setBounds(langX, GAME_HEIGHT - 102f, 76f, 76f);
 
         // Full spacious logo filling the left area cleanly
         float leftArea = btnX - safeLeft - 16f;
@@ -174,8 +183,25 @@ public class MenuScreen implements Screen {
         game.setScreen(new AlmanacScreen(game));
     }
 
-    public void playIntro() {
-        game.setScreen(new IntroScreen(game, true));
+    public void toggleLanguage() {
+        String next = prefs.isCzech() ? GamePrefs.LANG_EN : GamePrefs.LANG_CS;
+        prefs.setLanguage(next);
+        L10n.setCzech(GamePrefs.LANG_CS.equals(next));
+        if (prefs.isSoundEnabled() && assets.jumpSfx != null) {
+            assets.jumpSfx.play(0.65f);
+        }
+    }
+
+    public void openLeaderboards() {
+        game.getLeaderboardService().showLeaderboards();
+    }
+
+    public void playStory() {
+        game.setScreen(new IntroScreen(game, IntroScreen.Mode.STORY_ONLY));
+    }
+
+    public void openTutorial() {
+        game.setScreen(new IntroScreen(game, IntroScreen.Mode.TUTORIAL_ONLY));
     }
 
     public void playCredits() {
@@ -197,31 +223,147 @@ public class MenuScreen implements Screen {
         playButton.draw(batcher);
         practiceButton.draw(batcher);
         almanacButton.draw(batcher);
-        introButton.draw(batcher);
-        infoButton.draw(batcher);
+        storyButton.draw(batcher);
+        tutorialButton.draw(batcher);
         muteButton.draw(batcher);
+        infoButton.draw(batcher);
         exitButton.draw(batcher);
 
         BitmapFont font = assets.fontUpheavalGray;
         font.getData().setScale(HERO_LABEL_SCALE);
-        drawLabelCentered(font, "PLAY", playButton);
-        drawLabelCentered(font, "PRACTICE", practiceButton);
-        drawLabelCentered(font, "ALMANAC", almanacButton);
+        drawLabelCentered(font, L10n.t("menu.play"), playButton);
+        drawLabelCentered(font, L10n.t("menu.practice"), practiceButton);
+        drawLabelCentered(font, L10n.t("menu.almanac"), almanacButton);
 
         font.getData().setScale(UTIL_LABEL_SCALE);
-        drawLabelCentered(font, "INTRO", introButton);
-        drawLabelCentered(font, "INFO", infoButton);
-        drawLabelCentered(font, prefs.isSoundEnabled() ? "SOUND ON" : "SOUND OFF", muteButton);
-        drawLabelCentered(font, "EXIT", exitButton);
+        drawLabelCentered(font, L10n.t("menu.story"), storyButton);
+        drawLabelCentered(font, L10n.t("menu.tutorial"), tutorialButton);
+        drawLabelCentered(font, prefs.isSoundEnabled() ? L10n.t("menu.sound_on") : L10n.t("menu.sound_off"), muteButton);
+        drawLabelCentered(font, L10n.t("menu.info"), infoButton);
+        drawLabelCentered(font, L10n.t("menu.exit"), exitButton);
         font.getData().setScale(1f);
         font.setColor(1f, 1f, 1f, 1f);
         batcher.end();
 
         if (!passportOpen) {
             drawCollapsedPassportBadge();
+            if (isLeaderboardSupported()) {
+                drawLeaderboardBadge();
+            }
+            drawLanguageBadge();
         } else {
             drawExpandedPassportOverlay();
         }
+    }
+
+    public boolean isLeaderboardSupported() {
+        return game.getLeaderboardService().isSupported();
+    }
+
+    private void drawLeaderboardBadge() {
+        float bx = leaderboardButton.getX();
+        float by = leaderboardButton.getY();
+        float bw = leaderboardButton.getWidth();
+        float bh = leaderboardButton.getHeight();
+        float cx = bx + bw * 0.5f;
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        // Drop shadow + dark navy badge with gold rim
+        shapeRenderer.setColor(0f, 0f, 0f, 0.35f);
+        shapeRenderer.circle(cx + 2f, by + bh * 0.5f + 3f, 36f, 28);
+        shapeRenderer.setColor(1f, 0.84f, 0.30f, 0.96f);
+        shapeRenderer.circle(cx, by + bh * 0.5f, 35f, 28);
+        shapeRenderer.setColor(0.11f, 0.16f, 0.27f, 0.96f);
+        shapeRenderer.circle(cx, by + bh * 0.5f, 31f, 28);
+
+        // Vector podium bars (2nd left, 1st center, 3rd right)
+        shapeRenderer.setColor(0.84f, 0.88f, 0.94f, 1f);
+        shapeRenderer.rect(cx - 19f, by + 35f, 11f, 17f);
+        shapeRenderer.setColor(1f, 0.84f, 0.28f, 1f);
+        shapeRenderer.rect(cx - 6f, by + 23f, 12f, 29f);
+        shapeRenderer.setColor(0.84f, 0.54f, 0.30f, 1f);
+        shapeRenderer.rect(cx + 8f, by + 40f, 11f, 12f);
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void drawLanguageBadge() {
+        float bx = languageButton.getX();
+        float by = languageButton.getY();
+        float bw = languageButton.getWidth();
+        float bh = languageButton.getHeight();
+        float cx = bx + bw * 0.5f;
+        float cy = by + bh * 0.5f;
+        boolean isCz = L10n.isCzech();
+
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        // Drop shadow + gold rim + dark navy body (matches leaderboardButton)
+        shapeRenderer.setColor(0f, 0f, 0f, 0.35f);
+        shapeRenderer.circle(cx + 2f, cy + 3f, 36f, 28);
+        shapeRenderer.setColor(1f, 0.84f, 0.30f, 0.96f);
+        shapeRenderer.circle(cx, cy, 35f, 28);
+        shapeRenderer.setColor(0.11f, 0.16f, 0.27f, 0.96f);
+        shapeRenderer.circle(cx, cy, 31f, 28);
+
+        // Centered flag only (no text label)
+        float fw = 42f;
+        float fh = 28f;
+        float fx = cx - fw * 0.5f;
+        float fy = cy - fh * 0.5f;
+        shapeRenderer.setColor(0f, 0f, 0f, 0.55f);
+        shapeRenderer.rect(fx - 1.5f, fy - 1.5f, fw + 3f, fh + 3f);
+        if (isCz) {
+            CountryFlagRenderer.drawFlag(shapeRenderer, "czechia", fx, fy, fw, fh, 1f);
+        } else {
+            drawUnionJack(fx, fy, fw, fh);
+        }
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+
+    private void drawUnionJack(float fx, float fy, float fw, float fh) {
+        float x2 = fx + fw;
+        float y2 = fy + fh;
+
+        // Navy field
+        shapeRenderer.setColor(0.05f, 0.16f, 0.48f, 1f);
+        shapeRenderer.rect(fx, fy, fw, fh);
+
+        // White diagonal saltire (clipped strictly to flag edges)
+        shapeRenderer.setColor(1f, 1f, 1f, 1f);
+        drawSaltireBand(fx, fy, x2, y2, 6f, 4f);
+
+        // Red diagonal stripes inside the white saltire
+        shapeRenderer.setColor(0.84f, 0.16f, 0.22f, 1f);
+        drawSaltireBand(fx, fy, x2, y2, 2.6f, 1.8f);
+
+        // White upright cross
+        shapeRenderer.setColor(1f, 1f, 1f, 1f);
+        shapeRenderer.rect(fx, fy + fh * 0.33f, fw, fh * 0.34f);
+        shapeRenderer.rect(fx + fw * 0.38f, fy, fw * 0.24f, fh);
+
+        // Red upright cross
+        shapeRenderer.setColor(0.84f, 0.16f, 0.22f, 1f);
+        shapeRenderer.rect(fx, fy + fh * 0.41f, fw, fh * 0.18f);
+        shapeRenderer.rect(fx + fw * 0.435f, fy, fw * 0.13f, fh);
+    }
+
+    private void drawSaltireBand(float x1, float y1, float x2, float y2, float dx, float dy) {
+        // Top-left to bottom-right hexagon
+        shapeRenderer.triangle(x1, y1, x1 + dx, y1, x2, y2 - dy);
+        shapeRenderer.triangle(x1, y1, x2, y2 - dy, x2, y2);
+        shapeRenderer.triangle(x1, y1, x2, y2, x2 - dx, y2);
+        shapeRenderer.triangle(x1, y1, x2 - dx, y2, x1, y1 + dy);
+
+        // Top-right to bottom-left hexagon
+        shapeRenderer.triangle(x2, y1, x2, y1 + dy, x1 + dx, y2);
+        shapeRenderer.triangle(x2, y1, x1 + dx, y2, x1, y2);
+        shapeRenderer.triangle(x2, y1, x1, y2, x1, y2 - dy);
+        shapeRenderer.triangle(x2, y1, x1, y2 - dy, x2 - dx, y1);
     }
 
     private void drawCollapsedPassportBadge() {
@@ -257,11 +399,17 @@ public class MenuScreen implements Screen {
     private void drawExpandedPassportOverlay() {
         float worldW = viewport.getWorldWidth();
         float cardW = Math.min(720f, worldW - safeLeft - safeRight - 72f);
-        float cardH = 446f;
+        float cardH = 484f;
         float cardX = safeLeft + (worldW - safeLeft - safeRight - cardW) * 0.5f;
         float cardY = (GAME_HEIGHT - cardH) * 0.5f;
         int furthestIdx = prefs.getFurthestCountry();
         CountryConfig furthest = journey.getCountry(furthestIdx);
+        float statsX = cardX + 188f;
+        float statsW = cardW - 216f;
+        boolean showLb = isLeaderboardSupported();
+        if (showLb) {
+            passportLeaderboardButton.setBounds(statsX, cardY + 298f, Math.min(268f, statsW), 44f);
+        }
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -289,6 +437,17 @@ public class MenuScreen implements Screen {
         shapeRenderer.setColor(0f, 0f, 0f, 0.55f);
         shapeRenderer.rect(flagX - 2f, flagY - 2f, 120f, 80f);
         CountryFlagRenderer.drawFlag(shapeRenderer, furthest.id, flagX, flagY, 116f, 76f, 1f);
+
+        if (showLb) {
+            float lbx = passportLeaderboardButton.getX();
+            float lby = passportLeaderboardButton.getY();
+            float lbw = passportLeaderboardButton.getWidth();
+            float lbh = passportLeaderboardButton.getHeight();
+            shapeRenderer.setColor(1f, 0.84f, 0.30f, 0.96f);
+            shapeRenderer.rect(lbx - 2f, lby - 2f, lbw + 4f, lbh + 4f);
+            shapeRenderer.setColor(0.18f, 0.25f, 0.38f, 1f);
+            shapeRenderer.rect(lbx, lby, lbw, lbh);
+        }
 
         // 10-country stamp strip at bottom of passport card
         float stampGap = 8f;
@@ -319,11 +478,16 @@ public class MenuScreen implements Screen {
         BitmapFont pf = assets.fontUpheaval;
 
         // Header text
-        drawPassportLine(pf, "LORENZO'S PASSPORT", cardX + 28f, cardY + 22f, 1.55f, cardW - 260f, 1f, 0.90f, 0.42f);
+        drawPassportLine(pf, L10n.t("menu.passport_title"), cardX + 28f, cardY + 22f, 1.55f, cardW - 290f, 1f, 0.90f, 0.42f);
         pf.getData().setScale(0.95f);
-        glyphLayout.setText(pf, "TAP TO CLOSE");
+        String closeHint = L10n.t("menu.tap_to_close");
+        glyphLayout.setText(pf, closeHint);
+        if (glyphLayout.width > 240f) {
+            pf.getData().setScale(0.95f * (240f / glyphLayout.width));
+            glyphLayout.setText(pf, closeHint);
+        }
         pf.setColor(1f, 0.92f, 0.85f, 0.90f);
-        pf.draw(batcher, "TAP TO CLOSE", cardX + cardW - glyphLayout.width - 28f, cardY + 28f);
+        pf.draw(batcher, closeHint, cardX + cardW - glyphLayout.width - 28f, cardY + 28f);
 
         // Passport cover thumbnail on left
         if (assets.passportIcon != null) {
@@ -331,15 +495,25 @@ public class MenuScreen implements Screen {
         }
 
         // Large effortless readable stats on right
-        float statsX = cardX + 188f;
-        float statsW = cardW - 216f;
-        drawPassportLine(pf, "BEST: " + prefs.getHighScore() + " KM", statsX, cardY + 106f, 1.50f, statsW, 1f, 0.90f, 0.36f);
-        drawPassportLine(pf, "REACHED: " + furthest.displayName + " (" + (furthest.index + 1) + "/10)", statsX, cardY + 158f, 1.32f, statsW, 1f, 1f, 1f);
-        drawPassportLine(pf, "VICTORIES: " + prefs.getVictoriesCount(), statsX, cardY + 206f, 1.26f, statsW, 0.48f, 1f, 0.62f);
-        drawPassportLine(pf, "FOODS TASTED: " + prefs.getDiscoveredFoodCount() + " / " + TOTAL_FOOD_COUNT, statsX, cardY + 254f, 1.26f, statsW, 0.72f, 0.90f, 1f);
+        drawPassportLine(pf, L10n.tf("menu.best_fmt", prefs.getHighScore()), statsX, cardY + 106f, 1.50f, statsW, 1f, 0.90f, 0.36f);
+        drawPassportLine(pf, L10n.tf("menu.reached_fmt", L10n.countryName(furthest), furthest.index + 1), statsX, cardY + 158f, 1.32f, statsW, 1f, 1f, 1f);
+        drawPassportLine(pf, L10n.tf("menu.victories_fmt", prefs.getVictoriesCount()), statsX, cardY + 206f, 1.26f, statsW, 0.48f, 1f, 0.62f);
+        drawPassportLine(pf, L10n.tf("menu.foods_tasted_fmt", prefs.getDiscoveredFoodCount(), TOTAL_FOOD_COUNT), statsX, cardY + 254f, 1.26f, statsW, 0.72f, 0.90f, 1f);
+
+        if (showLb) {
+            pf.getData().setScale(1.08f);
+            String lbLabel = L10n.t("menu.leaderboards");
+            glyphLayout.setText(pf, lbLabel);
+            float lx = passportLeaderboardButton.getX() + (passportLeaderboardButton.getWidth() - glyphLayout.width) * 0.5f;
+            float ly = passportLeaderboardButton.getY() + (passportLeaderboardButton.getHeight() - glyphLayout.height) * 0.5f;
+            pf.setColor(0f, 0f, 0f, 0.55f);
+            pf.draw(batcher, lbLabel, lx + 1.5f, ly + 1.5f);
+            pf.setColor(1f, 0.90f, 0.42f, 1f);
+            pf.draw(batcher, lbLabel, lx, ly);
+        }
 
         // Stamp strip caption + "?" on unreached stamps
-        drawPassportLine(pf, "ROUTE STAMPS (" + (furthestIdx + 1) + "/10)", cardX + 32f, cardY + cardH - 104f, 1.05f, cardW - 64f, 1f, 0.88f, 0.42f);
+        drawPassportLine(pf, L10n.tf("menu.route_stamps_fmt", furthestIdx + 1), cardX + 32f, cardY + cardH - 104f, 1.05f, cardW - 64f, 1f, 0.88f, 0.42f);
         for (int i = 0; i < journey.getCountryCount(); i++) {
             if (i > furthestIdx) {
                 float sx = cardX + 32f + i * (stampW + stampGap);
@@ -443,8 +617,12 @@ public class MenuScreen implements Screen {
         return exitButton;
     }
 
-    public Button getIntroButton() {
-        return introButton;
+    public Button getStoryButton() {
+        return storyButton;
+    }
+
+    public Button getTutorialButton() {
+        return tutorialButton;
     }
 
     public Button getInfoButton() {
@@ -457,6 +635,18 @@ public class MenuScreen implements Screen {
 
     public Button getPassportButton() {
         return passportButton;
+    }
+
+    public Button getLeaderboardButton() {
+        return leaderboardButton;
+    }
+
+    public Button getLanguageButton() {
+        return languageButton;
+    }
+
+    public Button getPassportLeaderboardButton() {
+        return passportLeaderboardButton;
     }
 
 }

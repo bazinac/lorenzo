@@ -26,6 +26,7 @@ import com.vocom.GameObjects.Food.Kind;
 import com.vocom.GameWorld.CountryFlagRenderer;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
+import com.vocom.Helpers.L10n;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.FoodRegistry;
 import com.vocom.Journey.FoodSpec;
@@ -610,9 +611,9 @@ public class AlmanacScreen implements Screen {
                 float fh = selected ? 40f : 33f;
                 int tasted = countryFoodTasted[i];
                 int total = Math.max(1, countryFoodTotal[i]);
-                String label = cfg.displayName + " " + tasted + "/" + total;
+                String label = L10n.countryName(cfg) + " " + tasted + "/" + total;
                 if (tasted >= total) {
-                    label = "* " + cfg.displayName;
+                    label = "* " + L10n.countryName(cfg);
                 }
                 drawFitCenteredAt(font, label, px, py + fh * 0.5f + 8f, selected ? 110f : 92f,
                         selected ? 0.78f : 0.68f, tasted >= total ? 1f : 1f, tasted >= total ? 0.90f : 1f, tasted >= total ? 0.32f : 1f);
@@ -625,7 +626,7 @@ public class AlmanacScreen implements Screen {
 
         // Top header text
         int totalFoods = Kind.values().length - 1;
-        String headerRight = "FOODS: " + prefs.getDiscoveredFoodCount() + "/" + totalFoods + "  |  BEST: " + prefs.getHighScore() + " KM";
+        String headerRight = L10n.tf("almanac.header_right_fmt", prefs.getDiscoveredFoodCount(), totalFoods, prefs.getHighScore());
         float rightMaxW = Math.min(440f, usableW * 0.45f);
         font.getData().setScale(1.12f);
         glyphLayout.setText(font, headerRight);
@@ -639,11 +640,11 @@ public class AlmanacScreen implements Screen {
         font.setColor(1f, 0.90f, 0.45f, 1f);
         font.draw(batcher, headerRight, rightX, 20f);
 
-        drawFitLeft(font, "LORENZO'S FLIGHT ATLAS", marginL, 18f, Math.max(200f, rightX - marginL - 20f), 1.42f, 1f, 1f, 1f);
+        drawFitLeft(font, L10n.t("almanac.title"), marginL, 18f, Math.max(200f, rightX - marginL - 20f), 1.42f, 1f, 1f, 1f);
 
         // Bottom dock buttons & selected itinerary details
         mapBackButton.draw(batcher);
-        drawButtonLabel(assets.fontUpheavalGray, "BACK", mapBackButton);
+        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.back"), mapBackButton);
 
         CountryConfig selCfg = journey.getCountry(page);
         float textX = infoX + 108f;
@@ -654,24 +655,24 @@ public class AlmanacScreen implements Screen {
         if (selUnlocked) {
             int startKm = (selCfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
             int endKm = selCfg.endFloor * JourneyConfig.KM_PER_FLOOR;
-            drawFitLeft(font, (page + 1) + "/10  " + selCfg.displayName, textX, DOCK_Y + 26f, textMaxW, 1.38f, 1f, 1f, 1f);
-            drawFitLeft(font, selCfg.bannerSubtitle + "  |  " + startKm + "-" + endKm + " KM", textX, DOCK_Y + 68f, textMaxW, 1.04f, 1f, 0.90f, 0.42f);
+            drawFitLeft(font, (page + 1) + "/10  " + L10n.countryName(selCfg), textX, DOCK_Y + 26f, textMaxW, 1.38f, 1f, 1f, 1f);
+            drawFitLeft(font, L10n.countrySubtitle(selCfg) + "  |  " + startKm + "-" + endKm + " KM", textX, DOCK_Y + 68f, textMaxW, 1.04f, 1f, 0.90f, 0.42f);
 
-            String foodLine = "FOODS: " + countryFoodTasted[page] + "/" + countryFoodTotal[page] + " TASTED";
+            String foodLine = L10n.tf("almanac.foods_fmt", countryFoodTasted[page], countryFoodTotal[page]);
             if (page > 0 && prefs.getPracticeBestKm(page) > 0) {
-                foodLine += "  |  PRAC BEST: " + prefs.getPracticeBestKm(page) + " KM";
+                foodLine += L10n.tf("almanac.prac_best_fmt", prefs.getPracticeBestKm(page));
             }
             drawFitLeft(font, foodLine, textX, DOCK_Y + 104f, textMaxW, 0.98f, 0.78f, 0.92f, 1f);
 
             viewFoodsButton.draw(batcher);
             practiceLaunchButton.draw(batcher);
-            drawButtonLabel(assets.fontUpheavalGray, "VIEW FOODS >", viewFoodsButton);
-            drawButtonLabel(assets.fontUpheavalGray, page == 0 ? "PLAY" : "PRACTICE", practiceLaunchButton);
+            drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.view_foods"), viewFoodsButton);
+            drawButtonLabel(assets.fontUpheavalGray, page == 0 ? L10n.t("almanac.play") : L10n.t("almanac.practice"), practiceLaunchButton);
         } else {
             drawFitCenteredAt(font, "?", infoX + 44f, DOCK_Y + 62f, 44f, 1.65f, 0.85f, 0.88f, 0.95f);
             int reqKm = (selCfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
-            drawFitLeft(font, "LEG " + (page + 1) + "/10 - LOCKED", textX, DOCK_Y + 42f, textMaxW, 1.42f, 1f, 0.46f, 0.42f);
-            drawFitLeft(font, "REACH " + reqKm + " KM IN A FULL RUN TO UNLOCK", textX, DOCK_Y + 88f, textMaxW, 1.12f, 1f, 1f, 1f);
+            drawFitLeft(font, L10n.tf("almanac.leg_locked_fmt", page + 1), textX, DOCK_Y + 42f, textMaxW, 1.42f, 1f, 0.46f, 0.42f);
+            drawFitLeft(font, L10n.tf("almanac.reach_unlock", reqKm), textX, DOCK_Y + 88f, textMaxW, 1.12f, 1f, 1f, 1f);
         }
 
         font.getData().setScale(1f);
@@ -814,9 +815,9 @@ public class AlmanacScreen implements Screen {
         int totalFoods = Kind.values().length - 1;
 
         String headerLeft = unlocked
-                ? ((page + 1) + "/10  " + cfg.displayName + (subPages > 1 ? "  -  PAGE " + (subPage + 1) + "/" + subPages : ""))
-                : ((page + 1) + "/10  LOCKED");
-        String headerRight = "DISCOVERED: " + prefs.getDiscoveredFoodCount() + "/" + totalFoods;
+                ? ((page + 1) + "/10  " + L10n.countryName(cfg) + (subPages > 1 ? L10n.tf("almanac.page_fmt", subPage + 1, subPages) : ""))
+                : L10n.tf("almanac.locked_header_fmt", page + 1);
+        String headerRight = L10n.tf("almanac.discovered_fmt", prefs.getDiscoveredFoodCount(), totalFoods);
         float rightMaxW = Math.min(340f, usableW * 0.38f);
         font.getData().setScale(1.12f);
         glyphLayout.setText(font, headerRight);
@@ -851,9 +852,9 @@ public class AlmanacScreen implements Screen {
         if (!unlocked) {
             int reqKm = (cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
             float center = marginL + usableW * 0.5f;
-            drawFitCenteredAt(font, "LEG " + (page + 1) + "/10 - LOCKED", center, 274f, usableW - 60f, 1.75f, 1f, 0.46f, 0.42f);
-            drawFitCenteredAt(font, "REACH " + reqKm + " KM IN A FULL RUN", center, 348f, usableW - 60f, 1.25f, 1f, 1f, 1f);
-            drawFitCenteredAt(font, "TO UNLOCK THIS COUNTRY'S ITEMS", center, 396f, usableW - 60f, 1.15f, 0.82f, 0.88f, 1f);
+            drawFitCenteredAt(font, L10n.tf("almanac.leg_locked_fmt", page + 1), center, 274f, usableW - 60f, 1.75f, 1f, 0.46f, 0.42f);
+            drawFitCenteredAt(font, L10n.tf("almanac.reach_full_line1", reqKm), center, 348f, usableW - 60f, 1.25f, 1f, 1f, 1f);
+            drawFitCenteredAt(font, L10n.t("almanac.reach_full_line2"), center, 396f, usableW - 60f, 1.15f, 0.82f, 0.88f, 1f);
         } else {
             for (int idx = startIdx; idx < endIdx; idx++) {
                 int slot = idx - startIdx;
@@ -874,24 +875,26 @@ public class AlmanacScreen implements Screen {
                 float textX = cx + 126f;
                 float textW = Math.max(120f, cellW - 142f);
 
-                drawFitLeft(font, spec.displayName, textX, cy + 20f, textW, 1.48f, 1f, 1f, 1f);
+                drawFitLeft(font, L10n.foodName(spec.kind), textX, cy + 20f, textW, 1.48f, 1f, 1f, 1f);
 
-                String lardStr = spec.lardEffect > 0 ? ("+" + spec.lardEffect + " LARD") : (spec.lardEffect + " LARD");
+                String lardUnit = L10n.t("almanac.lard_unit");
+                String lardStr = spec.lardEffect > 0 ? ("+" + spec.lardEffect + " " + lardUnit) : (spec.lardEffect + " " + lardUnit);
                 if (spec.effectType == EffectType.SPECIAL) {
-                    drawFitLeft(font, "SPECIAL  " + lardStr, textX, cy + 64f, textW, 1.22f, 1f, 0.88f, 0.30f);
-                    if (spec.specialEffectType != null && !spec.specialEffectType.hint.isEmpty()) {
-                        drawFitLeft(font, spec.specialEffectType.hint, textX, cy + 98f, textW, 1.08f, 1f, 0.95f, 0.60f);
+                    drawFitLeft(font, L10n.t("almanac.special") + "  " + lardStr, textX, cy + 64f, textW, 1.22f, 1f, 0.88f, 0.30f);
+                    String specHint = L10n.specialHint(spec.specialEffectType);
+                    if (specHint != null && !specHint.isEmpty()) {
+                        drawFitLeft(font, specHint, textX, cy + 98f, textW, 1.08f, 1f, 0.95f, 0.60f);
                     }
                 } else if (spec.effectType == EffectType.MALUS) {
-                    drawFitLeft(font, "HAZARD  " + lardStr, textX, cy + 66f, textW, 1.22f, 1f, 0.45f, 0.42f);
+                    drawFitLeft(font, L10n.t("almanac.hazard") + "  " + lardStr, textX, cy + 66f, textW, 1.22f, 1f, 0.45f, 0.42f);
                 } else if (spec.effectType == EffectType.BONUS) {
-                    drawFitLeft(font, "BONUS  " + lardStr, textX, cy + 66f, textW, 1.22f, 0.45f, 1f, 0.58f);
+                    drawFitLeft(font, L10n.t("almanac.bonus") + "  " + lardStr, textX, cy + 66f, textW, 1.22f, 0.45f, 1f, 0.58f);
                 } else {
-                    drawFitLeft(font, "NEUTRAL  " + lardStr, textX, cy + 66f, textW, 1.22f, 0.70f, 0.88f, 1f);
+                    drawFitLeft(font, L10n.t("almanac.neutral") + "  " + lardStr, textX, cy + 66f, textW, 1.22f, 0.70f, 0.88f, 1f);
                 }
 
                 if (tasted) {
-                    drawFitLeft(font, "TASTED", textX, cy + 123f, textW, 0.95f, 0.48f, 1f, 0.62f);
+                    drawFitLeft(font, L10n.t("almanac.tasted"), textX, cy + 123f, textW, 0.95f, 0.48f, 1f, 0.62f);
                 }
             }
         }
@@ -899,9 +902,9 @@ public class AlmanacScreen implements Screen {
         prevButton.draw(batcher);
         backToMapButton.draw(batcher);
         nextButton.draw(batcher);
-        drawButtonLabel(assets.fontUpheavalGray, "< PREV", prevButton);
-        drawButtonLabel(assets.fontUpheavalGray, "< MAP", backToMapButton);
-        drawButtonLabel(assets.fontUpheavalGray, "NEXT >", nextButton);
+        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.prev"), prevButton);
+        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.map"), backToMapButton);
+        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.next"), nextButton);
 
         font.getData().setScale(1f);
         font.setColor(Color.WHITE);

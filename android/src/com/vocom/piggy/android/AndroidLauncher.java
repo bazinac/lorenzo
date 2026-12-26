@@ -1,5 +1,6 @@
 package com.vocom.piggy.android;
 
+import android.content.pm.ApplicationInfo;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.WindowInsets;
@@ -12,15 +13,23 @@ import com.vocom.Lorenzo.LorenzoGame;
 
 public class AndroidLauncher extends AndroidApplication {
 
+    private AndroidLeaderboardService leaderboardService;
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
+        leaderboardService = new AndroidLeaderboardService(this);
+        leaderboardService.initialize();
+
+        boolean debuggable = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        boolean previewVictory = debuggable && getIntent() != null && getIntent().getBooleanExtra("preview_victory", false);
+
         AndroidApplicationConfiguration config = new AndroidApplicationConfiguration();
         config.useImmersiveMode = true;
-        initialize(new LorenzoGame(), config);
+        initialize(new LorenzoGame(leaderboardService, previewVictory), config);
         applyImmersiveInsets();
     }
 

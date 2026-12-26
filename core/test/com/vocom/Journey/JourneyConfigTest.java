@@ -5,12 +5,24 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+
 import org.junit.jupiter.api.Test;
 
 import com.vocom.GameObjects.Food.EffectType;
 import com.vocom.GameObjects.Food.Kind;
+import com.vocom.Helpers.L10n;
 import com.vocom.Screens.AlmanacScreen;
+import com.vocom.Screens.IntroScreen;
 import com.vocom.Screens.PracticeScreen;
+import com.vocom.Screens.VictoryScreen;
 
 class JourneyConfigTest {
 
@@ -150,10 +162,142 @@ class JourneyConfigTest {
         }
     }
 
+    @Test
+    void introUiStringsAreNonEmptyPrintableAscii() {
+        assertTrue(IntroScreen.UI_STRINGS.length > 0);
+        for (String s : IntroScreen.UI_STRINGS) {
+            assertNotNull(s);
+            assertFalse(s.isEmpty());
+            assertFontSupported(s, false);
+        }
+    }
+
+    @Test
+    void victoryUiStringsAreNonEmptyPrintableAscii() {
+        assertTrue(VictoryScreen.UI_STRINGS.length > 0);
+        for (String s : VictoryScreen.UI_STRINGS) {
+            assertNotNull(s);
+            assertFalse(s.isEmpty());
+            assertFontSupported(s, false);
+        }
+    }
+
+    @Test
+    void czechAndEnglishLocalizationCoverAllStringsAndGlyphs() throws IOException {
+        Map<String, String> en = L10n.getAllEnStrings();
+        Map<String, String> cs = L10n.getAllCsStrings();
+        assertEquals(en.keySet(), cs.keySet(), "EN and CS key sets must match");
+        assertFalse(en.isEmpty());
+
+        for (Map.Entry<String, String> e : en.entrySet()) {
+            assertNotNull(e.getValue(), "Null EN for " + e.getKey());
+            assertFalse(e.getValue().isEmpty(), "Empty EN for " + e.getKey());
+            assertFontSupported(e.getValue(), true);
+        }
+        for (Map.Entry<String, String> e : cs.entrySet()) {
+            assertNotNull(e.getValue(), "Null CS for " + e.getKey());
+            assertFalse(e.getValue().isEmpty(), "Empty CS for " + e.getKey());
+            assertFontSupported(e.getValue(), true);
+        }
+
+        JourneyConfig journey = JourneyConfig.createDefault();
+        Map<String, String> countryNamesCs = L10n.getAllCzechCountryNames();
+        Map<String, String> countrySubsCs = L10n.getAllCzechCountrySubtitles();
+        for (CountryConfig c : journey.getCountries()) {
+            String cn = countryNamesCs.get(c.id);
+            String sub = countrySubsCs.get(c.id);
+            assertNotNull(cn, "Missing Czech country name for " + c.id);
+            assertFalse(cn.isEmpty(), "Empty Czech country name for " + c.id);
+            assertNotNull(sub, "Missing Czech subtitle for " + c.id);
+            assertFalse(sub.isEmpty(), "Empty Czech subtitle for " + c.id);
+            assertFontSupported(cn, false);
+            assertFontSupported(sub, false);
+        }
+
+        Map<Kind, String> foodsCs = L10n.getAllCzechFoodNames();
+        for (Kind kind : Kind.values()) {
+            if (kind == Kind.NOTHING) {
+                continue;
+            }
+            String name = foodsCs.get(kind);
+            assertNotNull(name, "Missing Czech food name for " + kind);
+            assertFalse(name.isEmpty(), "Empty Czech food name for " + kind);
+            assertFontSupported(name, false);
+        }
+
+        Map<SpecialEffectType, String> specLabelsCs = L10n.getAllCzechSpecialLabels();
+        Map<SpecialEffectType, String> specHintsCs = L10n.getAllCzechSpecialHints();
+        for (SpecialEffectType type : SpecialEffectType.values()) {
+            if (type == SpecialEffectType.NONE) {
+                continue;
+            }
+            String label = specLabelsCs.get(type);
+            String hint = specHintsCs.get(type);
+            assertNotNull(label, "Missing Czech special label for " + type);
+            assertFalse(label.isEmpty(), "Empty Czech special label for " + type);
+            assertNotNull(hint, "Missing Czech special hint for " + type);
+            assertFalse(hint.isEmpty(), "Empty Czech special hint for " + type);
+            assertFontSupported(label, false);
+            assertFontSupported(hint, false);
+        }
+
+        // Verify all 4 bitmap font .fnt descriptors contain all 30 Czech diacritic char IDs
+        String[] fontNames = { "upheaval", "upheaval2", "upheavalGreen", "upheavalRed" };
+        for (String fn : fontNames) {
+            Path fntPath = resolveAsset("android/assets/data/" + fn + ".fnt");
+            assertTrue(Files.exists(fntPath), "Missing font file: " + fntPath);
+            Set<Integer> ids = new HashSet<Integer>();
+            for (String line : Files.readAllLines(fntPath, StandardCharsets.UTF_8)) {
+                if (line.startsWith("char id=")) {
+                    String idStr = line.substring("char id=".length()).trim().split("\\s+")[0];
+                    ids.add(Integer.parseInt(idStr));
+                }
+            }
+            for (int i = 0; i < CZECH_CHARS.length(); i++) {
+                char ch = CZECH_CHARS.charAt(i);
+                assertTrue(ids.contains((int) ch),
+                        fn + ".fnt missing Czech char '" + ch + "' (id=" + (int) ch + ")");
+            }
+        }
+
+        boolean prev = L10n.isCzech();
+        try {
+            L10n.setCzech(true);
+            assertEquals("CZ", L10n.getLangCode());
+            assertEquals("HRÁT", L10n.t("menu.play"));
+            assertEquals("ČESKO", L10n.countryName(journey.getCountry(0)));
+            assertEquals("PIVO", L10n.foodName(Kind.BEER));
+            L10n.setCzech(false);
+            assertEquals("EN", L10n.getLangCode());
+            assertEquals("PLAY", L10n.t("menu.play"));
+            assertEquals("CZECHIA", L10n.countryName(journey.getCountry(0)));
+            assertEquals("BEER", L10n.foodName(Kind.BEER));
+        } finally {
+            L10n.setCzech(prev);
+        }
+    }
+
+    private static final String CZECH_CHARS = "ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž";
+
+    private Path resolveAsset(String relative) {
+        Path direct = Paths.get(relative);
+        if (Files.exists(direct)) {
+            return direct;
+        }
+        return Paths.get("..").resolve(relative);
+    }
+
     private void assertAscii(String s) {
+        assertFontSupported(s, false);
+    }
+
+    private void assertFontSupported(String s, boolean allowNewline) {
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);
-            assertTrue(ch >= 32 && ch <= 126, "Non-ASCII char '" + ch + "' in \"" + s + "\"");
+            boolean ok = (ch >= 32 && ch <= 126)
+                    || CZECH_CHARS.indexOf(ch) >= 0
+                    || (allowNewline && ch == '\n');
+            assertTrue(ok, "Unsupported font char '" + ch + "' (code=" + (int) ch + ") in \"" + s + "\"");
         }
     }
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Google Play Games Services v2 IDs.
+    Replace these placeholders with the values generated in Google Play Console
+    under Grow -> Play Games Services -> Setup and management:
+      1. game_services_project_id: numeric Project ID from Configuration.
+      2. leaderboard_best_distance: Highest distance in km (0..9000, larger is better).
+      3. leaderboard_fastest_victory: Fastest run to Japan in ms (smaller is better).
+-->
+<resources>
+    <string name="game_services_project_id" translatable="false">000000000000</string>
+    <string name="leaderboard_best_distance" translatable="false">REPLACE_WITH_DISTANCE_LEADERBOARD_ID</string>
+    <string name="leaderboard_fastest_victory" translatable="false">REPLACE_WITH_FASTEST_VICTORY_LEADERBOARD_ID</string>
+</resources>

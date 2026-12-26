@@ -1,6 +1,7 @@
 package com.vocom.Helpers;
 
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 
 import com.badlogic.gdx.Gdx;
@@ -19,6 +20,9 @@ public class GamePrefs {
     private static final String KEY_VICTORIES = "victoriesCount";
     private static final String KEY_DISCOVERED_FOODS = "discoveredFoods";
     private static final String KEY_PRACTICE_BEST_PREFIX = "practiceBest_";
+    private static final String KEY_LANGUAGE = "language";
+    public static final String LANG_EN = "en";
+    public static final String LANG_CS = "cs";
 
     private final Preferences prefs;
     private final Set<String> discoveredFoods = new HashSet<String>();
@@ -48,6 +52,10 @@ public class GamePrefs {
         }
         if (!prefs.contains(KEY_VICTORIES)) {
             prefs.putInteger(KEY_VICTORIES, 0);
+            changed = true;
+        }
+        if (!prefs.contains(KEY_LANGUAGE)) {
+            prefs.putString(KEY_LANGUAGE, detectDefaultLanguage());
             changed = true;
         }
         if (changed) {
@@ -175,6 +183,29 @@ public class GamePrefs {
             prefs.putInteger(KEY_PRACTICE_BEST_PREFIX + startCountry, km);
             prefs.flush();
         }
+    }
+
+    private static String detectDefaultLanguage() {
+        String lang = Locale.getDefault().getLanguage();
+        if (lang != null && lang.toLowerCase(Locale.ROOT).startsWith("cs")) {
+            return LANG_CS;
+        }
+        return LANG_EN;
+    }
+
+    public String getLanguage() {
+        String val = prefs.getString(KEY_LANGUAGE, LANG_EN);
+        return LANG_CS.equals(val) ? LANG_CS : LANG_EN;
+    }
+
+    public void setLanguage(String language) {
+        String normalized = LANG_CS.equals(language) ? LANG_CS : LANG_EN;
+        prefs.putString(KEY_LANGUAGE, normalized);
+        prefs.flush();
+    }
+
+    public boolean isCzech() {
+        return LANG_CS.equals(getLanguage());
     }
 
 }

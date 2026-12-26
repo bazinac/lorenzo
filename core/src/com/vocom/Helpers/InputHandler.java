@@ -74,19 +74,31 @@ public class InputHandler implements InputProcessor {
 
         if (menu != null) {
             if (menu.isPassportOpen()) {
-                menu.closePassport();
+                if (menu.isLeaderboardSupported()
+                        && isButtonDown(menu.getPassportLeaderboardButton(), worldX, worldY)) {
+                    menu.openLeaderboards();
+                } else {
+                    menu.closePassport();
+                }
                 return true;
             }
             if (isButtonDown(menu.getPassportButton(), worldX, worldY)) {
                 menu.togglePassport();
+            } else if (menu.isLeaderboardSupported()
+                    && isButtonDown(menu.getLeaderboardButton(), worldX, worldY)) {
+                menu.openLeaderboards();
+            } else if (isButtonDown(menu.getLanguageButton(), worldX, worldY)) {
+                menu.toggleLanguage();
             } else if (isButtonDown(menu.getPlayButton(), worldX, worldY)) {
                 menu.startNewGame();
             } else if (isButtonDown(menu.getAlmanacButton(), worldX, worldY)) {
                 menu.openAlmanac();
             } else if (isButtonDown(menu.getPracticeButton(), worldX, worldY)) {
                 menu.openPractice();
-            } else if (isButtonDown(menu.getIntroButton(), worldX, worldY)) {
-                menu.playIntro();
+            } else if (isButtonDown(menu.getStoryButton(), worldX, worldY)) {
+                menu.playStory();
+            } else if (isButtonDown(menu.getTutorialButton(), worldX, worldY)) {
+                menu.openTutorial();
             } else if (isButtonDown(menu.getMuteButton(), worldX, worldY)) {
                 prefs.setSoundEnabled(!prefs.isSoundEnabled());
             } else if (isButtonDown(menu.getInfoButton(), worldX, worldY)) {
@@ -146,10 +158,14 @@ public class InputHandler implements InputProcessor {
             releaseButton(menu.getAlmanacButton(), worldX, worldY);
             releaseButton(menu.getPracticeButton(), worldX, worldY);
             releaseButton(menu.getExitButton(), worldX, worldY);
-            releaseButton(menu.getIntroButton(), worldX, worldY);
+            releaseButton(menu.getStoryButton(), worldX, worldY);
+            releaseButton(menu.getTutorialButton(), worldX, worldY);
             releaseButton(menu.getInfoButton(), worldX, worldY);
             releaseButton(menu.getMuteButton(), worldX, worldY);
             releaseButton(menu.getPassportButton(), worldX, worldY);
+            releaseButton(menu.getLeaderboardButton(), worldX, worldY);
+            releaseButton(menu.getLanguageButton(), worldX, worldY);
+            releaseButton(menu.getPassportLeaderboardButton(), worldX, worldY);
         } else if (intro != null || credits != null) {
             return false;
         } else if (myWorld != null) {

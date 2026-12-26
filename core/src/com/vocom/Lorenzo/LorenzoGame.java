@@ -5,18 +5,45 @@ import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Screen;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
+import com.vocom.Helpers.L10n;
+import com.vocom.Helpers.LeaderboardService;
+import com.vocom.Journey.RunStats;
 import com.vocom.Screens.SplashScreen;
+import com.vocom.Screens.VictoryScreen;
 
 public class LorenzoGame extends Game {
 
+    private final LeaderboardService leaderboardService;
+    private final boolean previewVictory;
     private GameAssets assets;
     private GamePrefs prefs;
+
+    public LorenzoGame() {
+        this(LeaderboardService.NOOP, false);
+    }
+
+    public LorenzoGame(LeaderboardService leaderboardService) {
+        this(leaderboardService, false);
+    }
+
+    public LorenzoGame(LeaderboardService leaderboardService, boolean previewVictory) {
+        this.leaderboardService = leaderboardService != null ? leaderboardService : LeaderboardService.NOOP;
+        this.previewVictory = previewVictory;
+    }
 
     @Override
     public void create() {
         assets = new GameAssets();
         prefs = GamePrefs.loadDefault();
-        setScreen(new SplashScreen(this));
+        L10n.setCzech(prefs.isCzech());
+        if (prefs.getHighScore() > 0) {
+            leaderboardService.submitDistanceKm(prefs.getHighScore());
+        }
+        if (previewVictory) {
+            setScreen(new VictoryScreen(this, new RunStats(500, 9000, 10, 142, 7, 11, 78, 542f, true, 9000)));
+        } else {
+            setScreen(new SplashScreen(this));
+        }
     }
 
     public GameAssets getAssets() {
@@ -25,6 +52,10 @@ public class LorenzoGame extends Game {
 
     public GamePrefs getPrefs() {
         return prefs;
+    }
+
+    public LeaderboardService getLeaderboardService() {
+        return leaderboardService;
     }
 
     @Override

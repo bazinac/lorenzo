@@ -18,6 +18,7 @@ import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.GameWorld.CountryFlagRenderer;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
+import com.vocom.Helpers.L10n;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.JourneyConfig;
 import com.vocom.Lorenzo.LorenzoGame;
@@ -239,8 +240,8 @@ public class PracticeScreen implements Screen {
 
         BitmapFont font = assets.fontUpheaval;
         float center = safeLeft + (worldW - safeLeft - safeRight) * 0.5f;
-        drawFitCenteredAt(font, "COUNTRY PRACTICE", center, 34f, worldW - 80f, 1.85f, 1f, 0.92f, 0.45f);
-        drawFitCenteredAt(font, "PICK AN UNLOCKED COUNTRY  |  IRONMAN BEST STAYS SEPARATE",
+        drawFitCenteredAt(font, L10n.t("practice.title"), center, 34f, worldW - 80f, 1.85f, 1f, 0.92f, 0.45f);
+        drawFitCenteredAt(font, L10n.t("practice.subtitle"),
                 center, 82f, worldW - 80f, 1.05f, 0.85f, 0.92f, 1f);
 
         for (int i = 0; i < journey.getCountryCount(); i++) {
@@ -253,31 +254,31 @@ public class PracticeScreen implements Screen {
             float cardCenter = cx + cw * 0.5f;
             int startKm = (cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
 
-            drawFitCenteredAt(font, (i + 1) + ". " + cfg.displayName, cardCenter, cy + 122f, cw - 14f, 1.08f,
+            drawFitCenteredAt(font, (i + 1) + ". " + L10n.countryName(cfg), cardCenter, cy + 122f, cw - 14f, 1.08f,
                     unlocked ? 1f : 0.55f, unlocked ? 1f : 0.58f, unlocked ? 1f : 0.66f);
 
             if (unlocked) {
-                drawFitCenteredAt(font, "START: " + startKm + " KM", cardCenter, cy + 156f, cw - 14f, 0.90f,
+                drawFitCenteredAt(font, L10n.tf("practice.start_fmt", startKm), cardCenter, cy + 156f, cw - 14f, 0.90f,
                         0.78f, 0.90f, 1f);
                 if (i == 0) {
-                    drawFitCenteredAt(font, "FULL RUN", cardCenter, cy + 184f, cw - 14f, 0.92f,
+                    drawFitCenteredAt(font, L10n.t("practice.full_run"), cardCenter, cy + 184f, cw - 14f, 0.92f,
                             0.48f, 1f, 0.62f);
                 } else {
                     int pBest = prefs.getPracticeBestKm(i);
-                    String bestLabel = pBest > 0 ? ("BEST: " + pBest + " KM") : "TAP TO PLAY";
+                    String bestLabel = pBest > 0 ? L10n.tf("practice.best_fmt", pBest) : L10n.t("practice.tap_to_play");
                     drawFitCenteredAt(font, bestLabel, cardCenter, cy + 184f, cw - 14f, 0.88f,
                             1f, 0.88f, 0.35f);
                 }
             } else {
-                drawFitCenteredAt(font, "LOCKED", cardCenter, cy + 156f, cw - 14f, 0.98f,
+                drawFitCenteredAt(font, L10n.t("practice.locked"), cardCenter, cy + 156f, cw - 14f, 0.98f,
                         0.95f, 0.45f, 0.42f);
-                drawFitCenteredAt(font, "REACH " + startKm + " KM", cardCenter, cy + 184f, cw - 14f, 0.82f,
+                drawFitCenteredAt(font, L10n.tf("practice.reach_fmt", startKm), cardCenter, cy + 184f, cw - 14f, 0.82f,
                         0.68f, 0.72f, 0.80f);
             }
         }
 
         backButton.draw(batcher);
-        drawButtonLabel(assets.fontUpheavalGray, "BACK", backButton);
+        drawButtonLabel(assets.fontUpheavalGray, L10n.t("practice.back"), backButton);
 
         font.getData().setScale(1f);
         font.setColor(Color.WHITE);
