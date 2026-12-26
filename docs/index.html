@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lorenzo: The Grunty Aeronaut</title>
+  <link rel="icon" type="image/png" href="icon.png">
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #18233c;
+      --border: #2b3d63;
+      --gold: #f5c84c;
+      --text: #e6eefc;
+      --muted: #9db0d1;
+      --link: #7dd3fc;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      background: linear-gradient(180deg, #101b33 0%, var(--bg) 100%);
+      color: var(--text);
+      line-height: 1.65;
+      min-height: 100vh;
+    }
+    .wrap {
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 48px 20px 64px;
+      text-align: center;
+    }
+    .hero-icon {
+      width: 112px;
+      height: 112px;
+      border-radius: 26px;
+      border: 3px solid var(--gold);
+      margin-bottom: 16px;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 2rem;
+      color: var(--gold);
+    }
+    .tagline {
+      margin: 0 0 28px;
+      color: var(--muted);
+      font-size: 1.05rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 24px 26px;
+      text-align: left;
+      margin-bottom: 22px;
+    }
+    .card h2 {
+      margin-top: 0;
+      font-size: 1.15rem;
+      color: var(--gold);
+    }
+    .links {
+      display: flex;
+      gap: 12px;
+      justify-content: center;
+      flex-wrap: wrap;
+      margin-top: 24px;
+    }
+    .btn {
+      display: inline-block;
+      padding: 10px 20px;
+      border-radius: 10px;
+      background: var(--card);
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      text-decoration: none;
+      font-weight: 600;
+    }
+    .btn:hover { background: var(--gold); color: #101b33; }
+    a { color: var(--link); }
+    footer {
+      color: var(--muted);
+      font-size: 0.85rem;
+      margin-top: 36px;
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <img class="hero-icon" src="icon.png" alt="Lorenzo: The Grunty Aeronaut">
+    <h1>Lorenzo: The Grunty Aeronaut</h1>
+    <p class="tagline">Fly 9,000 km from Czechia to Japan &middot; 10 Countries &middot; 75 Regional Foods</p>
+
+    <div class="card">
+      <h2>About the Game</h2>
+      <p>
+        Born on a gloomy pig farm in Lety with real wings from rare mutation <code>c.2284del4</code>,
+        Lorenzo takes to the skies across Czechia, Greece, Turkey, Georgia, Russia, India, Nepal, China,
+        South Korea, and Japan. Jump from cloud to cloud, eat hearty regional foods to keep your Lard Jar
+        full, dodge vegetables, unlock all 75 foods in the Flight Atlas, and compete on Google Play Games
+        leaderboards.
+      </p>
+      <p>
+        Playable completely offline in <strong>English</strong> and <strong>Czech</strong> — no ads and no
+        microtransactions.
+      </p>
+    </div>
+
+    <div class="links">
+      <a class="btn" href="privacy.html">Privacy Policy / Zásady ochrany osobních údajů</a>
+      <a class="btn" href="mailto:kuceravej@gmail.com">Support Contact</a>
+    </div>
+
+    <footer>
+      &copy; 2026 Vojtech Bazinac &middot; <code>com.bazinac.lorenzo</code>
+    </footer>
+  </div>
+</body>
+</html>
