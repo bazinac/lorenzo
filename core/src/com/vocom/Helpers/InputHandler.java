@@ -73,7 +73,13 @@ public class InputHandler implements InputProcessor {
         int worldY = (int) touchPoint.y;
 
         if (menu != null) {
-            if (isButtonDown(menu.getPlayButton(), worldX, worldY)) {
+            if (menu.isPassportOpen()) {
+                menu.closePassport();
+                return true;
+            }
+            if (isButtonDown(menu.getPassportButton(), worldX, worldY)) {
+                menu.togglePassport();
+            } else if (isButtonDown(menu.getPlayButton(), worldX, worldY)) {
                 menu.startNewGame();
             } else if (isButtonDown(menu.getAlmanacButton(), worldX, worldY)) {
                 menu.openAlmanac();
@@ -143,6 +149,7 @@ public class InputHandler implements InputProcessor {
             releaseButton(menu.getIntroButton(), worldX, worldY);
             releaseButton(menu.getInfoButton(), worldX, worldY);
             releaseButton(menu.getMuteButton(), worldX, worldY);
+            releaseButton(menu.getPassportButton(), worldX, worldY);
         } else if (intro != null || credits != null) {
             return false;
         } else if (myWorld != null) {
@@ -170,7 +177,11 @@ public class InputHandler implements InputProcessor {
             }
         } else if (keycode == Keys.BACK) {
             if (menu != null) {
-                Gdx.app.exit();
+                if (menu.isPassportOpen()) {
+                    menu.closePassport();
+                } else {
+                    Gdx.app.exit();
+                }
             } else if (credits != null) {
                 credits.returnToMenu();
             } else if (intro != null) {

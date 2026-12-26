@@ -35,6 +35,7 @@ public class GameAssets implements Disposable {
     private static final String TEX_JAPAN = "data/tex_japan.jpg";
     private static final String TEX_BG = "data/tex_bg.png";
     private static final String TEX_FLIGHT_MAP = "data/flight_map.png";
+    private static final String TEX_PASSPORT_ICON = "data/passport_icon.png";
     private static final String[] REGIONAL_HORIZONS = {
         "data/horizon_greece.png",
         "data/horizon_turkey.png",
@@ -88,7 +89,7 @@ public class GameAssets implements Disposable {
 
     public final TextureRegion vocomLogo, bazinacLogo, gameLogo;
     public final TextureRegion lorenzo, lorenzoRunFront, lorenzoRunBack, lorenzoFly1, lorenzoFly2;
-    public final TextureRegion farm, rainbow, japan, bg, cplatform, flightMap;
+    public final TextureRegion farm, rainbow, japan, bg, cplatform, flightMap, passportIcon;
     public final TextureRegion cloudLeft, cloudMid, cloudRight;
     public final TextureRegion lardEmpty, lardFull, scoreCoin;
     public final TextureRegion buttonUp, buttonDown, buttonSmallUp, buttonSmallDown;
@@ -150,6 +151,13 @@ public class GameAssets implements Disposable {
             flightMap = flippedRegion(mapTex, 0, 0, mapTex.getWidth(), mapTex.getHeight());
         } else {
             flightMap = null;
+        }
+        if (manager.isLoaded(TEX_PASSPORT_ICON, Texture.class)) {
+            Texture ppTex = manager.get(TEX_PASSPORT_ICON, Texture.class);
+            ppTex.setFilter(TextureFilter.Linear, TextureFilter.Linear);
+            passportIcon = flippedRegion(ppTex, 0, 0, ppTex.getWidth(), ppTex.getHeight());
+        } else {
+            passportIcon = null;
         }
         for (String hPath : REGIONAL_HORIZONS) {
             if (manager.isLoaded(hPath, Texture.class)) {
@@ -270,6 +278,9 @@ public class GameAssets implements Disposable {
         manager.load(TEX_BG, Texture.class);
         if (Gdx.files != null && Gdx.files.internal(TEX_FLIGHT_MAP).exists()) {
             manager.load(TEX_FLIGHT_MAP, Texture.class);
+        }
+        if (Gdx.files != null && Gdx.files.internal(TEX_PASSPORT_ICON).exists()) {
+            manager.load(TEX_PASSPORT_ICON, Texture.class);
         }
         if (Gdx.files != null) {
             for (String hPath : REGIONAL_HORIZONS) {
