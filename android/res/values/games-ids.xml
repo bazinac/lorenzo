@@ -8,7 +8,7 @@
       3. leaderboard_fastest_victory: Fastest run to Japan in ms (smaller is better).
 -->
 <resources>
-    <string name="game_services_project_id" translatable="false">000000000000</string>
-    <string name="leaderboard_best_distance" translatable="false">REPLACE_WITH_DISTANCE_LEADERBOARD_ID</string>
-    <string name="leaderboard_fastest_victory" translatable="false">REPLACE_WITH_FASTEST_VICTORY_LEADERBOARD_ID</string>
+    <string name="game_services_project_id" translatable="false">859888622484</string>
+    <string name="leaderboard_best_distance" translatable="false">CgkIlLfsqoMZEAIQAQ</string>
+    <string name="leaderboard_fastest_victory" translatable="false">CgkIlLfsqoMZEAIQAg</string>
 </resources>
