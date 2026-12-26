@@ -14,7 +14,7 @@ import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer.ShapeType;
 import com.badlogic.gdx.math.Interpolation;
-import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
@@ -27,8 +27,12 @@ public class IntroScreen implements Screen {
 
     private static final float GAME_WIDTH = 960f;
     private static final float GAME_HEIGHT = 720f;
+    private static final float MAX_W = 2000f;
+    private static final float TEXT_SCALE = 1.65f;
 
     private final SoundController sound;
+    private float viewLeft = 0f;
+    private float safeLeft = 0f;
 
     private TweenTimeline timeline;
     private SpriteBatch batcher;
@@ -79,8 +83,8 @@ public class IntroScreen implements Screen {
 
         cam = new OrthographicCamera();
         cam.setToOrtho(true, GAME_WIDTH, GAME_HEIGHT);
-        viewport = new FitViewport(GAME_WIDTH, GAME_HEIGHT, cam);
-        viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
+        viewport = new ExtendViewport(GAME_WIDTH, GAME_HEIGHT, MAX_W, GAME_HEIGHT, cam);
+        updateLayout(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
         Gdx.input.setInputProcessor(new InputHandler(this, viewport));
         Gdx.input.setCatchKey(Input.Keys.BACK, true);
@@ -142,8 +146,48 @@ public class IntroScreen implements Screen {
 
         fontBox = assets.fontUpheavalRed;
         fontBox.setColor(1, 1, 1, 0);
-        fontBox.getData().setScale(1.5f);
+        fontBox.getData().setScale(TEXT_SCALE);
         currentTxt = TX1;
+        layoutBackdropSprites();
+    }
+
+    private void updateLayout(int width, int height) {
+        viewport.update(width, height, false);
+        float worldW = viewport.getWorldWidth();
+        float scale = worldW > 0f ? viewport.getScreenWidth() / worldW : 0f;
+        safeLeft = scale > 0f ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
+        viewLeft = (GAME_WIDTH - worldW) * 0.5f;
+        cam.position.set(GAME_WIDTH * 0.5f, GAME_HEIGHT * 0.5f, 0f);
+        cam.update();
+        layoutBackdropSprites();
+    }
+
+    private void layoutBackdropSprites() {
+        if (farmSprite == null || rainbowSprite == null || japanSprite == null) {
+            return;
+        }
+        float worldW = viewport.getWorldWidth();
+        float farmScale = Math.max(worldW / farmSprite.getRegionWidth(), 0f);
+        float farmW = farmSprite.getRegionWidth() * farmScale;
+        float farmH = farmSprite.getRegionHeight() * farmScale;
+        farmSprite.setBounds(viewLeft, GAME_HEIGHT - farmH, farmW, farmH);
+
+        float rainbowScale = Math.max(worldW / rainbowSprite.getRegionWidth(), GAME_HEIGHT / rainbowSprite.getRegionHeight());
+        float rw = rainbowSprite.getRegionWidth() * rainbowScale;
+        float rh = rainbowSprite.getRegionHeight() * rainbowScale;
+        rainbowSprite.setBounds(viewLeft + (worldW - rw) * 0.5f, (GAME_HEIGHT - rh) * 0.5f, rw, rh);
+
+        float japanScale = Math.max(worldW / japanSprite.getRegionWidth(), GAME_HEIGHT / japanSprite.getRegionHeight());
+        float jw = japanSprite.getRegionWidth() * japanScale;
+        float jh = japanSprite.getRegionHeight() * japanScale;
+        japanSprite.setBounds(viewLeft + (worldW - jw) * 0.5f, GAME_HEIGHT - jh, jw, jh);
+    }
+
+    private void restoreFonts() {
+        if (fontBox != null) {
+            fontBox.getData().setScale(1f);
+            fontBox.setColor(1f, 1f, 1f, 1f);
+        }
     }
 
     private void setupTimeline() {
@@ -323,9 +367,10 @@ public class IntroScreen implements Screen {
         batcher.setProjectionMatrix(cam.combined);
 
         // BG
+        float worldW = viewport.getWorldWidth();
         shapeRenderer.begin(ShapeType.Filled);
         shapeRenderer.setColor(Color.LIGHT_GRAY);
-        shapeRenderer.rect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+        shapeRenderer.rect(viewLeft, 0, worldW, GAME_HEIGHT);
         shapeRenderer.end();
 
         // sprity
@@ -347,7 +392,9 @@ public class IntroScreen implements Screen {
             lorenzoSprite.draw(batcher);
         }
 
-        fontBox.draw(batcher, currentTxt, 20, 40);
+        fontBox.getData().setScale(TEXT_SCALE);
+        float textX = Math.max(20f, viewLeft + safeLeft + 56f);
+        fontBox.draw(batcher, currentTxt, textX, 40f);
         batcher.end();
     }
 
@@ -363,23 +410,27 @@ public class IntroScreen implements Screen {
 
     @Override
     public void resize(int width, int height) {
-        viewport.update(width, height, true);
+        updateLayout(width, height);
     }
 
     @Override
     public void hide() {
+        restoreFonts();
     }
 
     @Override
     public void pause() {
+        sound.pauseAllMusic();
     }
 
     @Override
     public void resume() {
+        sound.resumeAllMusic();
     }
 
     @Override
     public void dispose() {
+        restoreFonts();
         if (batcher != null) {
             batcher.dispose();
         }

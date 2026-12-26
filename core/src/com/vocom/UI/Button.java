@@ -59,6 +59,10 @@ public class Button {
         return false;
     }
     
+    public boolean isPressed() {
+        return isPressed;
+    }
+
     public float getX() {
 		return x;
 	}
@@ -90,5 +94,13 @@ public class Button {
 	public void setHeight(float height) {
 		this.height = height;
 	}
+
+    public void setBounds(float x, float y, float width, float height) {
+        this.x = x;
+        this.y = y;
+        this.width = width;
+        this.height = height;
+        this.bounds.set(x, y, width, height);
+    }
 
 }

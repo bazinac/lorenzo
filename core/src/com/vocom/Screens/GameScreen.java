@@ -51,13 +51,12 @@ public class GameScreen implements Screen {
 
     @Override
     public void pause() {
-        if (world.isRunning()) {
-            world.paused();
-        }
+        world.onAppPause();
     }
 
     @Override
     public void resume() {
+        world.onAppResume();
     }
 
     @Override

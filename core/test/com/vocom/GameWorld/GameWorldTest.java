@@ -299,6 +299,42 @@ class GameWorldTest {
     }
 
     @Test
+    void appPauseNeverRestartsMusicAndPausesInAllStates() {
+        // READY state pauses music
+        world.onAppPause();
+        assertEquals(1, audio.pauseAllMusicCalls);
+        assertEquals(0, audio.startBalticCalls);
+
+        // RUNNING with active special transitions to PAUSED and pauses music WITHOUT restarting country music
+        world.onAppResume();
+        assertEquals(1, audio.resumeAllMusicCalls);
+        world.start();
+        world.handleSpecialEffect(SpecialEffectType.IRON_STOMACH, "#5B9BD5");
+        world.onAppPause();
+        assertTrue(world.isPaused());
+        assertFalse(world.isSpecialActive());
+        assertEquals(2, audio.pauseAllMusicCalls);
+        assertEquals(0, audio.startBalticCalls);
+
+        // App resume while in Pause menu does NOT resume music yet
+        world.onAppResume();
+        assertEquals(1, audio.resumeAllMusicCalls);
+
+        // Explicit Resume restarts gameplay and country music
+        world.resume();
+        assertTrue(world.isRunning());
+        assertEquals(2, audio.resumeAllMusicCalls);
+        assertEquals(1, audio.startBalticCalls);
+
+        // GAMEOVER state also pauses music
+        world.getLorenzo().setLardDepleted(true);
+        world.update(0.016f);
+        assertTrue(world.isGameOver() || world.isHighScore());
+        world.onAppPause();
+        assertEquals(3, audio.pauseAllMusicCalls);
+    }
+
+    @Test
     void crossingCountryBorderImmediatelyEndsActiveSpecialAndStartsBorderFade() {
         world.start();
         world.handleSpecialEffect(SpecialEffectType.BREW, "#C07C3B");
@@ -336,6 +372,9 @@ class GameWorldTest {
         boolean specialMusicStopped = false;
         String lastSpecialMusic = null;
         int stopAllMusicCalls = 0;
+        int pauseAllMusicCalls = 0;
+        int resumeAllMusicCalls = 0;
+        int startBalticCalls = 0;
         String startedCountryMusic = null;
         String lastCrossfadeMusic = null;
         float lastCrossfadeSeconds = -1f;
@@ -349,15 +388,18 @@ class GameWorldTest {
             lastCrossfadeSeconds = fadeSeconds;
             crossfadeCalls++;
         }
+        @Override public void preloadMusic(String musicPath) {}
         @Override public void update(float delta) {
             updateCalls++;
             updatedDeltaSum += delta;
         }
+        @Override public void pauseAllMusic() { pauseAllMusicCalls++; }
+        @Override public void resumeAllMusic() { resumeAllMusicCalls++; }
         @Override public void stopAllMusic() {
             allMusicStopped = true;
             stopAllMusicCalls++;
         }
-        @Override public void startBalticLevity() {}
+        @Override public void startBalticLevity() { startBalticCalls++; }
         @Override public void stopBalticLevity() { balticStopped = true; }
         @Override public void startLittleFaith() {}
         @Override public void stopLittleFaith() {}

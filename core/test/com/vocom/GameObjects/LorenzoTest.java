@@ -21,7 +21,10 @@ class LorenzoTest {
         GameAudio audio = new GameAudio() {
             @Override public void startCountryMusic(String musicPath) {}
             @Override public void crossfadeCountryMusic(String musicPath, float fadeSeconds) {}
+            @Override public void preloadMusic(String musicPath) {}
             @Override public void update(float delta) {}
+            @Override public void pauseAllMusic() {}
+            @Override public void resumeAllMusic() {}
             @Override public void stopAllMusic() {}
             @Override public void startBalticLevity() {}
             @Override public void stopBalticLevity() {}

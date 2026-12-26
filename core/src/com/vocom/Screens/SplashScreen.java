@@ -7,7 +7,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.math.Interpolation;
-import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.Helpers.TweenTimeline;
 import com.vocom.Lorenzo.LorenzoGame;
@@ -16,6 +16,7 @@ public class SplashScreen implements Screen {
 
     private static final float GAME_WIDTH = 960f;
     private static final float GAME_HEIGHT = 720f;
+    private static final float MAX_W = 2000f;
 
     private TweenTimeline timeline;
     private SpriteBatch batcher;
@@ -29,7 +30,7 @@ public class SplashScreen implements Screen {
         this.game = game;
         cam = new OrthographicCamera();
         cam.setToOrtho(false, GAME_WIDTH, GAME_HEIGHT);
-        viewport = new FitViewport(GAME_WIDTH, GAME_HEIGHT, cam);
+        viewport = new ExtendViewport(GAME_WIDTH, GAME_HEIGHT, MAX_W, GAME_HEIGHT, cam);
         viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
     }
 
@@ -41,24 +42,25 @@ public class SplashScreen implements Screen {
         bazinacLogo = new Sprite(game.getAssets().bazinacLogo);
         bazinacLogo.setColor(1, 1, 1, 0);
 
-        float desiredWidth = GAME_WIDTH * .6f;
-        float scale = desiredWidth / vocomLogo.getWidth();
-
-        vocomLogo.setBounds(
-                (GAME_WIDTH / 2) - (vocomLogo.getWidth() * scale / 2),
-                (GAME_HEIGHT / 2) - (vocomLogo.getHeight() * scale / 2),
-                vocomLogo.getWidth() * scale,
-                vocomLogo.getHeight() * scale
-        );
-        bazinacLogo.setBounds(
-                (GAME_WIDTH / 2) - (bazinacLogo.getWidth() * scale / 2),
-                (GAME_HEIGHT / 2) - (bazinacLogo.getHeight() * scale / 2),
-                bazinacLogo.getWidth() * scale,
-                bazinacLogo.getHeight() * scale
-        );
-
+        layoutLogos();
         setupTimeline();
         batcher = new SpriteBatch();
+    }
+
+    private void layoutLogos() {
+        if (vocomLogo == null || bazinacLogo == null) {
+            return;
+        }
+        float worldW = viewport.getWorldWidth();
+        float desiredWidth = GAME_WIDTH * 0.6f;
+        float scale = desiredWidth / vocomLogo.getWidth();
+        float lw = vocomLogo.getWidth() * scale;
+        float lh = vocomLogo.getHeight() * scale;
+        float lx = (worldW - lw) * 0.5f;
+        float ly = (GAME_HEIGHT - lh) * 0.5f;
+
+        vocomLogo.setBounds(lx, ly, lw, lh);
+        bazinacLogo.setBounds(lx, ly, lw, lh);
     }
 
     private void setupTimeline() {
@@ -95,6 +97,7 @@ public class SplashScreen implements Screen {
     @Override
     public void resize(int width, int height) {
         viewport.update(width, height, true);
+        layoutLogos();
     }
 
     @Override

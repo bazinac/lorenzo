@@ -9,13 +9,15 @@ import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.GlyphLayout;
 import com.badlogic.gdx.graphics.g2d.Sprite;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer.ShapeType;
 import com.badlogic.gdx.math.Interpolation;
 import com.badlogic.gdx.math.Vector2;
-import com.badlogic.gdx.utils.viewport.FitViewport;
+import com.badlogic.gdx.utils.viewport.ExtendViewport;
 import com.badlogic.gdx.utils.viewport.Viewport;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.TweenTimeline;
@@ -33,6 +35,8 @@ public class VictoryScreen implements Screen {
 
     private static final float GAME_WIDTH = 960f;
     private static final float GAME_HEIGHT = 720f;
+    private static final float MAX_W = 2000f;
+    private static final float BTN_SCALE = 1.3f;
     private static final int PETAL_COUNT = 26;
     private static final int HEART_COUNT = 10;
 
@@ -43,6 +47,8 @@ public class VictoryScreen implements Screen {
     private final OrthographicCamera cam;
     private final Viewport viewport;
     private final Vector2 touchPoint = new Vector2();
+    private final GlyphLayout glyphLayout = new GlyphLayout();
+    private float viewLeft = 0f;
 
     private SpriteBatch batcher;
     private ShapeRenderer shapeRenderer;
@@ -72,8 +78,8 @@ public class VictoryScreen implements Screen {
 
         cam = new OrthographicCamera();
         cam.setToOrtho(true, GAME_WIDTH, GAME_HEIGHT);
-        viewport = new FitViewport(GAME_WIDTH, GAME_HEIGHT, cam);
-        viewport.update(Gdx.graphics.getWidth(), Gdx.graphics.getHeight(), true);
+        viewport = new ExtendViewport(GAME_WIDTH, GAME_HEIGHT, MAX_W, GAME_HEIGHT, cam);
+        updateLayout(Gdx.graphics.getWidth(), Gdx.graphics.getHeight());
 
         initParticles();
         setupTimeline();
@@ -163,12 +169,57 @@ public class VictoryScreen implements Screen {
         shapeRenderer = new ShapeRenderer();
 
         japanBg = new Sprite(assets.japan);
-        japanBg.setBounds(0f, 0f, GAME_WIDTH, GAME_HEIGHT);
+        float btnW = assets.buttonUp.getRegionWidth() * BTN_SCALE;
+        float btnH = assets.buttonUp.getRegionHeight() * BTN_SCALE;
+        playAgainButton = new Button(GAME_WIDTH / 2f - btnW - 22f, 598f, btnW, btnH, assets.buttonUp, assets.buttonDown);
+        menuButton = new Button(GAME_WIDTH / 2f + 22f, 598f, btnW, btnH, assets.buttonUp, assets.buttonDown);
+        layoutBackground();
+    }
 
-        float btnW = assets.buttonUp.getRegionWidth();
-        float btnH = assets.buttonUp.getRegionHeight();
-        playAgainButton = new Button(GAME_WIDTH / 2f - btnW - 20f, 600f, btnW, btnH, assets.buttonUp, assets.buttonDown);
-        menuButton = new Button(GAME_WIDTH / 2f + 20f, 600f, btnW, btnH, assets.buttonUp, assets.buttonDown);
+    private void updateLayout(int width, int height) {
+        viewport.update(width, height, false);
+        float worldW = viewport.getWorldWidth();
+        viewLeft = (GAME_WIDTH - worldW) * 0.5f;
+        cam.position.set(GAME_WIDTH * 0.5f, GAME_HEIGHT * 0.5f, 0f);
+        cam.update();
+        layoutBackground();
+    }
+
+    private void layoutBackground() {
+        if (japanBg == null) {
+            return;
+        }
+        float worldW = viewport.getWorldWidth();
+        float scale = Math.max(worldW / japanBg.getRegionWidth(), GAME_HEIGHT / japanBg.getRegionHeight());
+        float bgW = japanBg.getRegionWidth() * scale;
+        float bgH = japanBg.getRegionHeight() * scale;
+        japanBg.setBounds(viewLeft + (worldW - bgW) * 0.5f, (GAME_HEIGHT - bgH) * 0.5f, bgW, bgH);
+    }
+
+    private void restoreFonts() {
+        assets.fontUpheaval.getData().setScale(1f);
+        assets.fontUpheaval.setColor(Color.WHITE);
+        assets.fontUpheavalRed.getData().setScale(1f);
+        assets.fontUpheavalRed.setColor(Color.WHITE);
+        assets.fontUpheavalGreen.getData().setScale(1f);
+        assets.fontUpheavalGreen.setColor(Color.WHITE);
+        assets.fontUpheavalGray.getData().setScale(1f);
+        assets.fontUpheavalGray.setColor(Color.WHITE);
+    }
+
+    private void drawCentered(BitmapFont font, String text, float y) {
+        glyphLayout.setText(font, text);
+        font.draw(batcher, text, (GAME_WIDTH - glyphLayout.width) * 0.5f, y);
+    }
+
+    private void drawButtonLabel(BitmapFont font, String text, Button btn) {
+        glyphLayout.setText(font, text);
+        float tx = btn.getX() + (btn.getWidth() - glyphLayout.width) * 0.5f;
+        float ty = btn.getY() + (btn.getHeight() - glyphLayout.height) * 0.5f;
+        font.setColor(0f, 0f, 0f, 0.45f);
+        font.draw(batcher, text, tx + 2f, ty + 2f);
+        font.setColor(Color.WHITE);
+        font.draw(batcher, text, tx, ty);
     }
 
     @Override
@@ -209,15 +260,16 @@ public class VictoryScreen implements Screen {
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
         shapeRenderer.setColor(1f, 0.80f, 0.88f, 0.85f);
+        float worldW = viewport.getWorldWidth();
         for (int i = 0; i < PETAL_COUNT; i++) {
             petalY[i] += petalSpeed[i] * delta;
             petalX[i] -= 30f * delta;
             if (petalY[i] > GAME_HEIGHT) {
                 petalY[i] = -8f;
-                petalX[i] = rng.nextFloat() * GAME_WIDTH;
+                petalX[i] = viewLeft + rng.nextFloat() * worldW;
             }
-            if (petalX[i] < -10f) {
-                petalX[i] = GAME_WIDTH + 8f;
+            if (petalX[i] < viewLeft - 10f) {
+                petalX[i] = viewLeft + worldW + 8f;
             }
             shapeRenderer.rect(petalX[i], petalY[i], 8f, 5f);
         }
@@ -250,13 +302,13 @@ public class VictoryScreen implements Screen {
         batcher.draw(assets.lorenzo, 745f, 355f + bob, -96f, 124f);
 
         assets.fontUpheaval.setColor(1f, 0.95f, 0.85f, 1f);
-        assets.fontUpheaval.getData().setScale(1.05f);
-        assets.fontUpheaval.draw(batcher, "OINK-YA GEISHA PARLOR", 270f, 144f);
-        assets.fontUpheaval.getData().setScale(0.9f);
-        assets.fontUpheaval.draw(batcher, "9,000 KM FLOWN! AT LAST - JAPAN!", 180f, 560f);
-        assets.fontUpheaval.draw(batcher, "EASTERN REALM OF MASSIVE PIG RESPECT!", 145f, 600f);
-        assets.fontUpheaval.getData().setScale(0.7f);
-        assets.fontUpheaval.draw(batcher, "(TAP TO CONTINUE)", 385f, 665f);
+        assets.fontUpheaval.getData().setScale(1.45f);
+        drawCentered(assets.fontUpheaval, "OINK-YA GEISHA PARLOR", 142f);
+        assets.fontUpheaval.getData().setScale(1.25f);
+        drawCentered(assets.fontUpheaval, "9,000 KM FLOWN! AT LAST - JAPAN!", 556f);
+        drawCentered(assets.fontUpheaval, "EASTERN REALM OF MASSIVE PIG RESPECT!", 598f);
+        assets.fontUpheaval.getData().setScale(1.1f);
+        drawCentered(assets.fontUpheaval, "(TAP TO CONTINUE)", 660f);
         assets.fontUpheaval.getData().setScale(1f);
         assets.fontUpheaval.setColor(Color.WHITE);
         batcher.end();
@@ -292,12 +344,12 @@ public class VictoryScreen implements Screen {
         shapeRenderer.rect(rightX, topY, 6f, 380f);
         // "DO NOT DISTURB" hanging tag
         shapeRenderer.setColor(0.86f, 0.20f, 0.25f, 1f);
-        shapeRenderer.rect(425f + shakeX, 275f + shakeY, 110f, 110f);
+        shapeRenderer.rect(405f + shakeX, 270f + shakeY, 150f, 118f);
         shapeRenderer.end();
 
         batcher.begin();
         // Floating "<3" hearts and cheeky captions
-        assets.fontUpheavalRed.getData().setScale(1.25f);
+        assets.fontUpheavalRed.getData().setScale(1.55f);
         for (int i = 0; i < HEART_COUNT; i++) {
             heartY[i] -= heartSpeed[i] * delta;
             if (heartY[i] < 60f) {
@@ -309,16 +361,19 @@ public class VictoryScreen implements Screen {
         assets.fontUpheavalRed.getData().setScale(1f);
 
         assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(0.75f);
-        assets.fontUpheaval.draw(batcher, "DO NOT", 442f + shakeX, 298f + shakeY);
-        assets.fontUpheaval.draw(batcher, "DISTURB!", 435f + shakeX, 332f + shakeY);
+        assets.fontUpheaval.getData().setScale(1.1f);
+        glyphLayout.setText(assets.fontUpheaval, "DO NOT");
+        assets.fontUpheaval.draw(batcher, "DO NOT", 480f - glyphLayout.width * 0.5f + shakeX, 294f + shakeY);
+        glyphLayout.setText(assets.fontUpheaval, "DISTURB!");
+        assets.fontUpheaval.draw(batcher, "DISTURB!", 480f - glyphLayout.width * 0.5f + shakeX, 334f + shakeY);
 
         int phase = ((int) (runTime * 3.5f)) % 3;
         String oink = phase == 0 ? "OINK!!" : (phase == 1 ? "OINK! OINK!" : "SQUEAL!!");
-        assets.fontUpheaval.getData().setScale(1.4f);
-        assets.fontUpheaval.draw(batcher, oink, 375f - shakeX, 555f);
-        assets.fontUpheaval.getData().setScale(0.7f);
-        assets.fontUpheaval.draw(batcher, "(TAP TO CONTINUE)", 385f, 665f);
+        assets.fontUpheaval.getData().setScale(1.85f);
+        glyphLayout.setText(assets.fontUpheaval, oink);
+        assets.fontUpheaval.draw(batcher, oink, (GAME_WIDTH - glyphLayout.width) * 0.5f - shakeX, 552f);
+        assets.fontUpheaval.getData().setScale(1.1f);
+        drawCentered(assets.fontUpheaval, "(TAP TO CONTINUE)", 660f);
         assets.fontUpheaval.getData().setScale(1f);
         batcher.end();
     }
@@ -327,8 +382,8 @@ public class VictoryScreen implements Screen {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
-        shapeRenderer.setColor(0.08f, 0.05f, 0.10f, 0.80f);
-        shapeRenderer.rect(140f, 70f, 680f, 490f);
+        shapeRenderer.setColor(0.08f, 0.05f, 0.10f, 0.84f);
+        shapeRenderer.rect(100f, 62f, 760f, 504f);
         shapeRenderer.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
@@ -338,28 +393,31 @@ public class VictoryScreen implements Screen {
 
         batcher.begin();
         assets.fontUpheaval.setColor(1f, 0.88f, 0.45f, 1f);
-        assets.fontUpheaval.getData().setScale(1.25f);
-        assets.fontUpheaval.draw(batcher, "MISSION ACCOMPLISHED!", 200f, 98f);
+        assets.fontUpheaval.getData().setScale(1.65f);
+        drawCentered(assets.fontUpheaval, "MISSION ACCOMPLISHED!", 90f);
         assets.fontUpheaval.setColor(Color.WHITE);
-        assets.fontUpheaval.getData().setScale(0.85f);
-        assets.fontUpheaval.draw(batcher, "LORENZO NEVER LOOKED BACK.", 275f, 150f);
+        assets.fontUpheaval.getData().setScale(1.2f);
+        drawCentered(assets.fontUpheaval, "LORENZO NEVER LOOKED BACK.", 148f);
 
-        assets.fontUpheaval.getData().setScale(0.9f);
-        assets.fontUpheaval.draw(batcher, "DISTANCE:   " + stats.distanceKm + " / 9000 KM", 230f, 220f);
-        assets.fontUpheaval.draw(batcher, "COUNTRIES:  " + stats.countriesCleared + " / 10", 230f, 265f);
-        assets.fontUpheaval.draw(batcher, "FOODS:      " + stats.foodsEaten + " (VEGGIES: " + stats.malusesEaten + ")", 230f, 310f);
-        assets.fontUpheaval.draw(batcher, "SPECIALS:   " + stats.specialsTriggered, 230f, 355f);
-        assets.fontUpheaval.draw(batcher, "FINAL LARD: " + stats.finalLard, 230f, 400f);
-        assets.fontUpheaval.draw(batcher, "TIME:       " + timeStr, 230f, 445f);
+        assets.fontUpheaval.getData().setScale(1.3f);
+        assets.fontUpheaval.draw(batcher, "DISTANCE:   " + stats.distanceKm + " / 9000 KM", 150f, 214f);
+        assets.fontUpheaval.draw(batcher, "COUNTRIES:  " + stats.countriesCleared + " / 10", 150f, 262f);
+        assets.fontUpheaval.draw(batcher, "FOODS:      " + stats.foodsEaten + " (VEG: " + stats.malusesEaten + ")", 150f, 310f);
+        assets.fontUpheaval.draw(batcher, "SPECIALS:   " + stats.specialsTriggered, 150f, 358f);
+        assets.fontUpheaval.draw(batcher, "FINAL LARD: " + stats.finalLard, 150f, 406f);
+        assets.fontUpheaval.draw(batcher, "TIME:       " + timeStr, 150f, 454f);
         if (stats.isNewHighScore) {
-            assets.fontUpheavalGreen.draw(batcher, "NEW BEST: " + stats.bestDistanceKm + " KM!", 230f, 495f);
+            assets.fontUpheavalGreen.getData().setScale(1.35f);
+            drawCentered(assets.fontUpheavalGreen, "NEW BEST: " + stats.bestDistanceKm + " KM!", 506f);
+            assets.fontUpheavalGreen.getData().setScale(1f);
         }
 
         playAgainButton.draw(batcher);
         menuButton.draw(batcher);
+        assets.fontUpheavalGray.getData().setScale(1.45f);
+        drawButtonLabel(assets.fontUpheavalGray, "PLAY AGAIN", playAgainButton);
+        drawButtonLabel(assets.fontUpheavalGray, "MENU", menuButton);
         assets.fontUpheavalGray.getData().setScale(1f);
-        assets.fontUpheavalGray.draw(batcher, "PLAY AGAIN", playAgainButton.getX() + 30f, playAgainButton.getY() + 14f);
-        assets.fontUpheavalGray.draw(batcher, "MENU", menuButton.getX() + 80f, menuButton.getY() + 14f);
 
         assets.fontUpheaval.getData().setScale(1f);
         batcher.end();
@@ -367,11 +425,12 @@ public class VictoryScreen implements Screen {
 
     @Override
     public void resize(int width, int height) {
-        viewport.update(width, height, true);
+        updateLayout(width, height);
     }
 
     @Override
     public void hide() {
+        restoreFonts();
     }
 
     @Override
@@ -384,6 +443,7 @@ public class VictoryScreen implements Screen {
 
     @Override
     public void dispose() {
+        restoreFonts();
         if (batcher != null) batcher.dispose();
         if (shapeRenderer != null) shapeRenderer.dispose();
     }

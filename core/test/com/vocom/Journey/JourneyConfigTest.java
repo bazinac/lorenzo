@@ -55,12 +55,16 @@ class JourneyConfigTest {
         assertTrue(journey.getCountry(4).specialPool.contains(Kind.VODKA));
         assertEquals(SpecialEffectType.IRON_STOMACH, FoodRegistry.get(Kind.VODKA).specialEffectType);
 
-        // Verify all SpecialEffectType entries have pure-ASCII labels and regional music paths
+        // Verify all SpecialEffectType entries have pure-ASCII labels, hints, balanced durations, and music paths
         for (SpecialEffectType type : SpecialEffectType.values()) {
             assertNotNull(type.label);
+            assertNotNull(type.hint);
             assertAscii(type.label);
+            assertAscii(type.hint);
             if (type != SpecialEffectType.NONE) {
-                assertTrue(type.durationSeconds >= 5f, "Expected positive duration for " + type);
+                assertFalse(type.hint.isEmpty(), "Missing hint for " + type);
+                assertTrue(type.durationSeconds >= 10.5f && type.durationSeconds <= 13.0f,
+                        "Expected balanced duration [10.5..13.0] for " + type + ", got " + type.durationSeconds);
                 assertNotNull(type.musicPath, "Missing musicPath for " + type);
             }
         }

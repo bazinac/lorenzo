@@ -18,6 +18,13 @@ public class SoundController implements GameAudio {
     private boolean beerActive = false;
     private boolean amanitaActive = false;
     private boolean customSpecialActive = false;
+    private boolean appPaused = false;
+    private boolean pausedCountryMusic = false;
+    private boolean pausedFadingOutMusic = false;
+    private boolean pausedSpecialMusic = false;
+    private boolean pausedBeerMusic = false;
+    private boolean pausedAmanitaMusic = false;
+    private boolean pausedLittleFaith = false;
 
     public SoundController(GameAssets assets, boolean soundEnabled) {
         this.assets = assets;
@@ -69,6 +76,73 @@ public class SoundController implements GameAudio {
         }
     }
 
+    private void clearPausedFlags() {
+        pausedCountryMusic = false;
+        pausedFadingOutMusic = false;
+        pausedSpecialMusic = false;
+        pausedBeerMusic = false;
+        pausedAmanitaMusic = false;
+        pausedLittleFaith = false;
+    }
+
+    @Override
+    public void pauseAllMusic() {
+        appPaused = true;
+        clearPausedFlags();
+        if (activeCountryMusic != null && activeCountryMusic.isPlaying()) {
+            pausedCountryMusic = true;
+            activeCountryMusic.pause();
+        }
+        if (fadingOutMusic != null && fadingOutMusic.isPlaying()) {
+            pausedFadingOutMusic = true;
+            fadingOutMusic.pause();
+        }
+        if (activeSpecialMusic != null && activeSpecialMusic.isPlaying()) {
+            pausedSpecialMusic = true;
+            activeSpecialMusic.pause();
+        }
+        if (assets.beerMusic.isPlaying()) {
+            pausedBeerMusic = true;
+            assets.beerMusic.pause();
+        }
+        if (assets.amanitaMusic.isPlaying()) {
+            pausedAmanitaMusic = true;
+            assets.amanitaMusic.pause();
+        }
+        if (assets.littleFaith.isPlaying()) {
+            pausedLittleFaith = true;
+            assets.littleFaith.pause();
+        }
+    }
+
+    @Override
+    public void resumeAllMusic() {
+        appPaused = false;
+        if (!soundEnabled) {
+            clearPausedFlags();
+            return;
+        }
+        if (pausedCountryMusic && activeCountryMusic != null && !activeCountryMusic.isPlaying()) {
+            activeCountryMusic.play();
+        }
+        if (pausedFadingOutMusic && fadingOutMusic != null && !fadingOutMusic.isPlaying()) {
+            fadingOutMusic.play();
+        }
+        if (pausedSpecialMusic && activeSpecialMusic != null && !activeSpecialMusic.isPlaying()) {
+            activeSpecialMusic.play();
+        }
+        if (pausedBeerMusic && !assets.beerMusic.isPlaying()) {
+            assets.beerMusic.play();
+        }
+        if (pausedAmanitaMusic && !assets.amanitaMusic.isPlaying()) {
+            assets.amanitaMusic.play();
+        }
+        if (pausedLittleFaith && !assets.littleFaith.isPlaying()) {
+            assets.littleFaith.play();
+        }
+        clearPausedFlags();
+    }
+
     @Override
     public void startCountryMusic(String musicPath) {
         if (!soundEnabled) {
@@ -76,12 +150,14 @@ public class SoundController implements GameAudio {
         }
         Music next = assets.getCountryMusic(musicPath);
         clearFadeState();
+        pausedCountryMusic = false;
+        pausedFadingOutMusic = false;
         pendingCountryMusic = null;
         if (activeCountryMusic != null && activeCountryMusic != next) {
             stopAndResetMusic(activeCountryMusic);
         }
         activeCountryMusic = next;
-        if (isSpecialMusicActive()) {
+        if (isSpecialMusicActive() || appPaused) {
             pendingCountryMusic = next;
             return;
         }
@@ -153,7 +229,15 @@ public class SoundController implements GameAudio {
     }
 
     @Override
+    public void preloadMusic(String musicPath) {
+        if (soundEnabled) {
+            assets.preloadMusicAsync(musicPath);
+        }
+    }
+
+    @Override
     public void update(float delta) {
+        assets.updateAsyncLoading();
         if (!soundEnabled || fadeDuration <= 0f || delta <= 0f || isSpecialMusicActive()) {
             return;
         }
@@ -210,6 +294,7 @@ public class SoundController implements GameAudio {
         beerActive = false;
         amanitaActive = false;
         customSpecialActive = false;
+        clearPausedFlags();
         pendingCountryMusic = null;
         fadeElapsed = 0f;
         fadeDuration = 0f;
@@ -239,6 +324,8 @@ public class SoundController implements GameAudio {
     @Override
     public void stopBalticLevity() {
         pendingCountryMusic = null;
+        pausedCountryMusic = false;
+        pausedFadingOutMusic = false;
         if (!soundEnabled) {
             fadeElapsed = 0f;
             fadeDuration = 0f;
@@ -264,6 +351,7 @@ public class SoundController implements GameAudio {
 
     @Override
     public void stopLittleFaith() {
+        pausedLittleFaith = false;
         if (soundEnabled && assets.littleFaith.isPlaying()) {
             assets.littleFaith.stop();
             assets.littleFaith.setVolume(1f);

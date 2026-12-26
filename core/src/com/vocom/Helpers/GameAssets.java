@@ -34,6 +34,17 @@ public class GameAssets implements Disposable {
     private static final String TEX_RAINBOW = "data/tex_rainbow.jpg";
     private static final String TEX_JAPAN = "data/tex_japan.jpg";
     private static final String TEX_BG = "data/tex_bg.png";
+    private static final String[] REGIONAL_HORIZONS = {
+        "data/horizon_greece.png",
+        "data/horizon_turkey.png",
+        "data/horizon_georgia.png",
+        "data/horizon_russia.png",
+        "data/horizon_india.png",
+        "data/horizon_nepal.png",
+        "data/horizon_china.png",
+        "data/horizon_korea.png",
+        "data/horizon_japan.png"
+    };
     private static final String TEX_PLATFORM = "data/tex_platform.png";
     private static final String TEX_BUTTON = "data/tex_button.png";
     private static final String TEX_BUTTON_SML = "data/tex_button_sml.png";
@@ -120,6 +131,13 @@ public class GameAssets implements Disposable {
         Texture bgTex = manager.get(TEX_BG, Texture.class);
         bg = flippedRegion(bgTex, 0, 0, bgTex.getWidth(), bgTex.getHeight());
         horizonCache.put(TEX_BG, bg);
+        for (String hPath : REGIONAL_HORIZONS) {
+            if (manager.isLoaded(hPath, Texture.class)) {
+                Texture hTex = manager.get(hPath, Texture.class);
+                hTex.setFilter(TextureFilter.Linear, TextureFilter.Linear);
+                horizonCache.put(hPath, flippedRegion(hTex, 0, 0, hTex.getWidth(), hTex.getHeight()));
+            }
+        }
 
         Texture platformTex = manager.get(TEX_PLATFORM, Texture.class);
         cplatform = flippedRegion(platformTex, 0, 0, platformTex.getWidth(), platformTex.getHeight());
@@ -220,6 +238,13 @@ public class GameAssets implements Disposable {
         manager.load(TEX_RAINBOW, Texture.class);
         manager.load(TEX_JAPAN, Texture.class);
         manager.load(TEX_BG, Texture.class);
+        if (Gdx.files != null) {
+            for (String hPath : REGIONAL_HORIZONS) {
+                if (Gdx.files.internal(hPath).exists()) {
+                    manager.load(hPath, Texture.class);
+                }
+            }
+        }
         manager.load(TEX_PLATFORM, Texture.class);
         manager.load(TEX_BUTTON, Texture.class);
         manager.load(TEX_BUTTON_SML, Texture.class);
@@ -299,6 +324,24 @@ public class GameAssets implements Disposable {
             } catch (IllegalArgumentException ignored) {
                 // Skip unknown Food.Kind names or malformed coordinate entries cleanly.
             }
+        }
+    }
+
+    public void preloadMusicAsync(String musicPath) {
+        if (musicPath == null || musicPath.isEmpty() || Gdx.files == null) {
+            return;
+        }
+        if (musicCache.containsKey(musicPath) || manager.isLoaded(musicPath, Music.class)) {
+            return;
+        }
+        if (Gdx.files.internal(musicPath).exists()) {
+            manager.load(musicPath, Music.class);
+        }
+    }
+
+    public void updateAsyncLoading() {
+        if (!manager.isFinished()) {
+            manager.update(2);
         }
     }
 

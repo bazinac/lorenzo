@@ -44,7 +44,7 @@ public class GameWorld {
     private boolean spicyRescueAvailable = false;
     private int specialComboCount = 0;
 
-    public static final float COUNTRY_TRANSITION_DURATION = 1.2f;
+    public static final float COUNTRY_TRANSITION_DURATION = 1.6f;
     public static final float COUNTRY_MUSIC_FADE_SECONDS = 1.8f;
     public static final float BANNER_DURATION = 3.2f;
     public static final float BORDER_FADE_DURATION = 1.6f;
@@ -111,6 +111,7 @@ public class GameWorld {
 
         CountryConfig first = journey.getCountry(0);
         sound.startCountryMusic(first.musicPath);
+        preloadCountryAudio(0);
 
         scroller = new ScrollHandler(this, journey, rng);
         lorenzo = new Lorenzo(10, (gameHeight / 2f) - 118f, 95, 125, sound);
@@ -308,6 +309,7 @@ public class GameWorld {
             scroller.scrollSpeed = cfg.scrollSpeed;
             scroller.resetScrollSpeedForAll();
             sound.crossfadeCountryMusic(cfg.musicPath, COUNTRY_MUSIC_FADE_SECONDS);
+            preloadCountryAudio(currentCountryIndex);
         }
     }
 
@@ -524,23 +526,51 @@ public class GameWorld {
     }
 
     public void paused() {
-        clearAllSpecialEffects();
+        boolean clearedSpecial = specialTriggered;
+        currentState = GameState.PAUSED;
+        clearAllSpecialEffects(false);
         scroller.stop();
         lorenzo.pause();
-        currentState = GameState.PAUSED;
+        sound.pauseAllMusic();
+        if (clearedSpecial) {
+            // Remember nothing was playing so resume() restarts the country track cleanly.
+            lastPauseClearedSpecial = true;
+        }
     }
 
     public void resume() {
         scroller.go();
         lorenzo.resume();
         currentState = GameState.RUNNING;
+        sound.resumeAllMusic();
+        if (lastPauseClearedSpecial) {
+            lastPauseClearedSpecial = false;
+            sound.startBalticLevity();
+        }
     }
+
+    public void onAppPause() {
+        if (currentState == GameState.RUNNING) {
+            paused();
+        } else {
+            sound.pauseAllMusic();
+        }
+    }
+
+    public void onAppResume() {
+        if (currentState != GameState.PAUSED) {
+            sound.resumeAllMusic();
+        }
+    }
+
+    private boolean lastPauseClearedSpecial = false;
 
     public void ready() {
         currentState = GameState.READY;
     }
 
     public void restart() {
+        lastPauseClearedSpecial = false;
         clearAllSpecialEffects();
         floorsCleared = 0;
         currentCountryIndex = 0;
@@ -563,6 +593,27 @@ public class GameWorld {
 
         currentState = GameState.READY;
         sound.startCountryMusic(first.musicPath);
+        preloadCountryAudio(0);
+    }
+
+    private void preloadCountryAudio(int countryIndex) {
+        CountryConfig curr = journey.getCountry(countryIndex);
+        for (com.vocom.GameObjects.Food.Kind k : curr.specialPool) {
+            SpecialEffectType spec = com.vocom.Journey.FoodRegistry.get(k).specialEffectType;
+            if (spec != null && spec.musicPath != null) {
+                sound.preloadMusic(spec.musicPath);
+            }
+        }
+        if (countryIndex + 1 < journey.getCountryCount()) {
+            CountryConfig next = journey.getCountry(countryIndex + 1);
+            sound.preloadMusic(next.musicPath);
+            for (com.vocom.GameObjects.Food.Kind k : next.specialPool) {
+                SpecialEffectType spec = com.vocom.Journey.FoodRegistry.get(k).specialEffectType;
+                if (spec != null && spec.musicPath != null) {
+                    sound.preloadMusic(spec.musicPath);
+                }
+            }
+        }
     }
 
     public void addFloorsForTest(int count) {
@@ -648,6 +699,10 @@ public class GameWorld {
 
     public int getSpecialComboCount() {
         return specialComboCount;
+    }
+
+    public boolean isSpicyRescueAvailable() {
+        return spicyRescueAvailable;
     }
 
     public boolean isHighScore() {
