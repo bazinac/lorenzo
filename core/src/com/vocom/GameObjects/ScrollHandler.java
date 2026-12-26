@@ -219,16 +219,20 @@ public class ScrollHandler {
         }
     }
 
-    public boolean checkForScoreIncreasement(Lorenzo pig) {
+    public Cplatform pollClearedPlatform(Lorenzo pig) {
         float pigRight = pig.getX() + pig.getWidth();
         for (int i = 0; i < POOL_SIZE; i++) {
             Cplatform p = platforms[i];
             if (!p.isMet() && (p.getX() + (p.getWidth() / 2f)) < pigRight) {
                 p.setMet(true);
-                return true;
+                return p;
             }
         }
-        return false;
+        return null;
+    }
+
+    public boolean checkForScoreIncreasement(Lorenzo pig) {
+        return pollClearedPlatform(pig) != null;
     }
 
     public void onRestart() {

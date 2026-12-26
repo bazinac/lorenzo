@@ -779,7 +779,7 @@ public class GameRenderer {
         assets.fontUpheaval.setColor(1f, 0.94f, 0.45f, 1f);
         assets.fontUpheaval.draw(batcher, go, gx, gy);
 
-        String sub = "TAP: JUMP  |  AIR TAP: FLAP (-5 LARD)";
+        String sub = "TAP: JUMP  |  AIR TAP: FLAP (BURNS LARD)";
         assets.fontUpheaval.getData().setScale(TB * 0.68f);
         glyphLayout.setText(assets.fontUpheaval, sub);
         float sx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;

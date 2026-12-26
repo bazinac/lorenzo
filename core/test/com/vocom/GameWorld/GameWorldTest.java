@@ -87,7 +87,7 @@ class GameWorldTest {
         world.handleSpecialEffect(SpecialEffectType.IRON_STOMACH, "#5B9BD5");
         assertTrue(world.isSpecialActive());
         assertEquals(SpecialEffectType.IRON_STOMACH, world.getActiveSpecialType());
-        assertTrue(world.getLorenzo().isFreeJumpMode());
+        assertFalse(world.getLorenzo().isFreeJumpMode());
         assertEquals(0.72f, world.getLorenzo().getGravityMultiplier(), 0.001f);
         assertEquals(Math.round(world.getCurrentCountry().scrollSpeed * 0.92f), world.getScroller().scrollSpeed);
         assertEquals("data/special_vodka.mp3", audio.lastSpecialMusic);
@@ -348,10 +348,28 @@ class GameWorldTest {
     @Test
     void cleanFlightStreakPracticeModeAndFoodDiscoveryWork() {
         world.start();
+        clearAllFoods();
         world.getLorenzo().setLardLevel(50);
+        // Advancing floors via test helper without actually landing does NOT award streak lard
         world.addFloorsForTest(5);
-        assertEquals(5, world.getCleanLandingStreak());
-        assertEquals(53, world.getLorenzo().getLardLevel());
+        assertEquals(0, world.getCleanLandingStreak());
+        assertEquals(50, world.getLorenzo().getLardLevel());
+
+        // Real landings on distinct platforms increment streak and award +4 lard at 4 landings
+        Cplatform[] plats = world.getScroller().getPlatforms();
+        for (int i = 1; i <= 4; i++) {
+            float lorX = world.getLorenzo().getX();
+            float padBottom = world.getLorenzo().getLandingPad().y + world.getLorenzo().getLandingPad().height;
+            for (int j = 0; j < plats.length; j++) {
+                plats[j].reset(5000f + j * 300f, 600f, 100, 0f, j + 100, false);
+            }
+            plats[0].reset(lorX, padBottom - 4f, 180, 0f, i, false, PlatformType.NORMAL, 0f, 0f, 0f);
+            world.getLorenzo().unland();
+            world.getLorenzo().update(0.016f);
+            world.update(0.016f);
+        }
+        assertEquals(4, world.getCleanLandingStreak());
+        assertEquals(54, world.getLorenzo().getLardLevel());
 
         // Food discovery persists in GamePrefs
         clearAllFoods();
@@ -383,6 +401,56 @@ class GameWorldTest {
         assertEquals(DeathReason.FELL, practice.getDeathReason());
         assertEquals(500, practicePrefs.getHighScore());
         assertEquals(3600, practicePrefs.getPracticeBestKm(4));
+    }
+
+    @Test
+    void nonFlightSpecialsPreserveLardFlapCostWhileFlightSpecialsGrantFreeFly() {
+        world.start();
+        world.handleSpecialEffect(SpecialEffectType.ZEN_BLOSSOM, "#F2B6C6");
+        assertTrue(world.isSpecialActive());
+        assertFalse(world.getLorenzo().isFreeJumpMode());
+
+        world.handleSpecialEffect(SpecialEffectType.BREW, "#C07C3B");
+        assertTrue(world.isSpecialActive());
+        assertTrue(world.getLorenzo().isFreeJumpMode());
+    }
+
+    @Test
+    void blindRandomTapperCannotFinishJapanPractice() {
+        for (long seed = 1L; seed <= 5L; seed++) {
+            Random botRng = new Random(seed * 997L);
+            GameWorld japan = new GameWorld(
+                    960, 720,
+                    JourneyConfig.createDefault(),
+                    new Random(seed * 1337L),
+                    audio,
+                    new GamePrefs(new InMemoryPreferences()),
+                    () -> {},
+                    null,
+                    9
+            );
+            japan.onPlayerTap();
+            int ticks = 0;
+            float tapCooldown = 0f;
+            while (japan.isRunning() && ticks < 20000) {
+                float dt = 0.016f;
+                tapCooldown -= dt;
+                // Sky-hover/random tapper that tries to ignore platforms completely
+                if (tapCooldown <= 0f) {
+                    if (japan.getLorenzo().getY() > 260f || botRng.nextFloat() < 0.25f) {
+                        japan.onPlayerTap();
+                    }
+                    tapCooldown = 0.14f + botRng.nextFloat() * 0.26f;
+                }
+                japan.update(dt);
+                ticks++;
+            }
+            assertFalse(japan.isVictory(), "Blind random tapper must not beat Japan on seed " + seed);
+            assertTrue(japan.isGameOver() || japan.isHighScore(),
+                    "Expected blind random tapper to die on seed " + seed);
+            assertTrue(japan.getFloorsCleared() < JourneyConfig.TOTAL_FLOORS,
+                    "Blind random tapper survived to final floor on seed " + seed);
+        }
     }
 
     @Test

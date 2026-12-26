@@ -184,7 +184,7 @@ public class FoodSpawner {
             } else {
                 onType = EffectType.NOTHING;
             }
-            if (airType == EffectType.NOTHING && rng.nextFloat() < 0.60f) {
+            if (airType == EffectType.NOTHING && rng.nextFloat() < 0.35f) {
                 airType = EffectType.BONUS;
             }
         } else if (platformType == PlatformType.BOUNCE || platformType == PlatformType.CRUMBLE || isNarrow) {
@@ -194,7 +194,7 @@ public class FoodSpawner {
         }
 
         // Risk-reward aerial arc bonus over wide chasms
-        if (wideChasm && airType == EffectType.NOTHING && rng.nextFloat() < 0.70f) {
+        if (wideChasm && airType == EffectType.NOTHING && rng.nextFloat() < 0.45f) {
             airType = EffectType.BONUS;
         }
 
@@ -226,7 +226,7 @@ public class FoodSpawner {
         float midY = 0.5f * (prevY + platY);
         float arcOffset;
         if (airType == EffectType.MALUS) {
-            arcOffset = 25f + rng.nextFloat() * 50f;
+            arcOffset = 35f + rng.nextFloat() * 75f;
         } else {
             arcOffset = 55f + rng.nextFloat() * 60f;
         }

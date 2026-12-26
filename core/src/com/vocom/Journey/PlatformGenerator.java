@@ -133,18 +133,18 @@ public class PlatformGenerator {
             crumbleChainRemaining--;
             forcedCrumbleChain = true;
         } else {
-            float crumbleProb = idx == 0 ? 0f : (0.10f + (idx - 1) * 0.020f);
-            float movingProb = idx < 2 ? 0f : (0.10f + (idx - 2) * 0.015f);
+            float crumbleProb = idx == 0 ? 0f : (0.10f + (idx - 1) * 0.025f);
+            float movingProb = idx < 2 ? 0f : (0.11f + (idx - 2) * 0.018f);
             float fakeProb = (idx < 3 || prevWide || prevType == PlatformType.BOUNCE)
                     ? 0f
-                    : (0.06f + (idx - 3) * 0.012f);
-            float bounceProb = idx == 0 ? 0.08f : 0.10f;
+                    : (0.07f + (idx - 3) * 0.015f);
+            float bounceProb = idx == 0 ? 0.08f : 0.09f;
 
             float roll = rng.nextFloat();
             if (roll < crumbleProb) {
                 type = PlatformType.CRUMBLE;
                 if (idx >= 3 && rng.nextFloat() < 0.28f) {
-                    crumbleChainRemaining = 1;
+                    crumbleChainRemaining = (idx >= 7 && rng.nextFloat() < 0.35f) ? 2 : 1;
                 }
             } else if (roll < crumbleProb + movingProb) {
                 type = PlatformType.MOVING;
@@ -203,7 +203,7 @@ public class PlatformGenerator {
         // 4. Physics-coupled climb & drop caps so EVERY transition is genuinely winnable
         float effectiveSpan = (prevType == PlatformType.FAKE) ? (gap + lastGap) : gap;
         float tAvail = Math.max(0.35f, (effectiveSpan + anchorWidth * 0.35f - 45f) / speed);
-        int safeMaxUp = Math.min(cfg.maxUp, Math.max(60, Math.round(0.72f * 240f * tAvail)));
+        int safeMaxUp = Math.min(cfg.maxUp, Math.max(60, Math.round(0.72f * 215f * tAvail)));
 
         float tWin = Math.max(0.40f, (effectiveSpan + width) / speed);
         int safeMaxDown = Math.min(cfg.maxDown, Math.max(70, Math.round(0.5f * cfg.gravity * (0.82f * tWin) * (0.82f * tWin))));
@@ -223,6 +223,29 @@ public class PlatformGenerator {
             stairRemaining = 0;
         } else {
             nextY = pickVerticalY(cfg, anchorY, safeMaxUp, safeMaxDown, minStep, true);
+        }
+
+        // Eliminate downhill ballistic dead-zones so transitions stay landable via jump or walk-off
+        if (type != PlatformType.FAKE && prevType != PlatformType.BOUNCE && nextY > anchorY) {
+            float dy = nextY - anchorY;
+            float rideBack = (prevType == PlatformType.CRUMBLE)
+                    ? Math.min(anchorWidth * 0.45f, 0.16f * speed)
+                    : anchorWidth * 0.80f;
+            float tMaxJump = (effectiveSpan + rideBack + width + 12f) / speed;
+            float maxJumpDrop = -210f * tMaxJump + 0.5f * cfg.gravity * tMaxJump * tMaxJump;
+            float tMinWalk = Math.max(0.05f, (effectiveSpan - 20f) / speed);
+            float minWalkDrop = 0.5f * cfg.gravity * tMinWalk * tMinWalk;
+            if (maxJumpDrop < minWalkDrop + 26f && dy > maxJumpDrop - 12f && dy < minWalkDrop + 16f) {
+                float minAllowedY = Math.max(cfg.yMin, anchorY - safeMaxUp);
+                float maxAllowedY = Math.min(cfg.yMax, anchorY + safeMaxDown);
+                if (maxJumpDrop > 45f) {
+                    nextY = clamp(anchorY + Math.max(40f, maxJumpDrop - 18f), minAllowedY, maxAllowedY);
+                } else if (anchorY + minWalkDrop + 20f <= maxAllowedY) {
+                    nextY = anchorY + minWalkDrop + 20f;
+                } else {
+                    nextY = clamp(anchorY - Math.min(safeMaxUp, 70f), minAllowedY, maxAllowedY);
+                }
+            }
         }
 
         // Keep BOUNCE clouds below MIN_BOUNCE_Y so apex never slams the ceiling

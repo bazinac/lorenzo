@@ -82,6 +82,80 @@ class LorenzoTest {
     }
 
     @Test
+    void consecutiveAirFlapsAlwaysLiftEscalateLardCostAndResetOnLandingAndBounce() {
+        int startLard = lorenzo.getLardLevel();
+        lorenzo.onClick(); // free jump from air-start
+        assertEquals(0, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(3, lorenzo.getNextAirFlapCost());
+
+        // Flap 1 costs 3
+        lorenzo.onClick();
+        assertEquals(startLard - 3, lorenzo.getLardLevel());
+        assertEquals(1, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(4, lorenzo.getNextAirFlapCost());
+
+        // Flap 2 costs 4
+        lorenzo.update(0.25f);
+        lorenzo.onClick();
+        assertEquals(startLard - 7, lorenzo.getLardLevel());
+        assertEquals(2, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(5, lorenzo.getNextAirFlapCost());
+
+        // Flap 3 costs 5
+        lorenzo.update(0.25f);
+        lorenzo.onClick();
+        assertEquals(startLard - 12, lorenzo.getLardLevel());
+        assertEquals(3, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(6, lorenzo.getNextAirFlapCost());
+
+        // Flap 4 costs 6
+        lorenzo.update(0.25f);
+        lorenzo.onClick();
+        assertEquals(startLard - 18, lorenzo.getLardLevel());
+        assertEquals(4, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(7, lorenzo.getNextAirFlapCost());
+
+        // Flap 5 STILL lifts and costs 7 (total 25 lard), next cost is 8
+        lorenzo.update(0.25f);
+        lorenzo.onClick();
+        assertEquals(startLard - 25, lorenzo.getLardLevel());
+        assertEquals(5, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(8, lorenzo.getNextAirFlapCost());
+        assertEquals(5, flySounds);
+        assertEquals(Lorenzo.DEFAULT_FLYGAIN, lorenzo.getVelocityY(), 0.001f);
+
+        // Landing resets consecutive flap streak and cost back to 3
+        lorenzo.land();
+        assertEquals(0, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(3, lorenzo.getNextAirFlapCost());
+
+        // bonkTimer blocks immediate mid-air flap after bounceDown()
+        lorenzo.onClick(); // jump
+        lorenzo.bounceDown();
+        assertTrue(lorenzo.getBonkTimer() > 0f);
+        assertEquals(160f, lorenzo.getVelocityY(), 0.001f);
+        int lardAtBonk = lorenzo.getLardLevel();
+        lorenzo.onClick();
+        assertEquals(lardAtBonk, lorenzo.getLardLevel());
+        assertEquals(5, flySounds);
+        assertEquals(160f, lorenzo.getVelocityY(), 0.001f);
+
+        // Once bonkTimer expires, flapping works again
+        lorenzo.update(Lorenzo.BONK_STUN_TIME + 0.02f);
+        assertEquals(0f, lorenzo.getBonkTimer(), 0.001f);
+        lorenzo.onClick();
+        assertEquals(lardAtBonk - 3, lorenzo.getLardLevel());
+        assertEquals(6, flySounds);
+
+        // boostUp (BOUNCE pad) resets consecutiveAirFlaps and clears bonkTimer
+        lorenzo.bounceDown();
+        lorenzo.boostUp(-335f);
+        assertEquals(0, lorenzo.getConsecutiveAirFlaps());
+        assertEquals(3, lorenzo.getNextAirFlapCost());
+        assertEquals(0f, lorenzo.getBonkTimer(), 0.001f);
+    }
+
+    @Test
     void coyoteTimeAllowsFreeJumpShortlyAfterWalkingOffEdge() {
         lorenzo.land();
         lorenzo.unland();

@@ -27,7 +27,9 @@ public class Lorenzo {
     private float coyoteTimer = 0f;
     private float jumpBufferTimer = 0f;
     private float undersideImmunityTimer = 0f;
+    private float bonkTimer = 0f;
     private float prevPadBottom = 0f;
+    private int consecutiveAirFlaps = 0;
 
     private final float lastY;
     private boolean isAlive;
@@ -43,12 +45,14 @@ public class Lorenzo {
     public static final float DEFAULT_GRAVITY = 250f;
     public static final float COYOTE_TIME = 0.10f;
     public static final float JUMP_BUFFER_TIME = 0.10f;
-    public static final int DEFAULT_FLYGAIN = -240;
+    public static final float BONK_STUN_TIME = 0.16f;
+    public static final int DEFAULT_FLYGAIN = -215;
     public static final int DEFAULT_JUMPGAIN = -210;
 
-    public static final int DEFAULT_LARDLEVEL = 100;
+    public static final int DEFAULT_LARDLEVEL = 90;
     public static final int DEFAULT_LARDMAXLEVEL = 120;
-    public static final int DEFAULT_LARDFLYLOSS = 5;
+    public static final int DEFAULT_LARDFLYLOSS = 3;
+    public static final int AIR_FLAP_LARD_STEP = 1;
 
     public enum MessageType {
         NEGATIVE, POSITIVE, NEUTRAL
@@ -115,6 +119,10 @@ public class Lorenzo {
             undersideImmunityTimer = Math.max(0f, undersideImmunityTimer - delta);
         }
 
+        if (bonkTimer > 0f) {
+            bonkTimer = Math.max(0f, bonkTimer - delta);
+        }
+
         if (!isLanded) {
             acceleration.y = baseGravity * gravityMultiplier;
         }
@@ -177,15 +185,20 @@ public class Lorenzo {
     public void onClick() {
         if (isAlive && !isFrozen) {
             if (isJumped && coyoteTimer <= 0f) {
+                if (bonkTimer > 0f) {
+                    return;
+                }
                 // Guard against wasting lard at ceiling or weakening a faster bounce launch
                 if ((position.y <= 2f && velocity.y <= 0f) || velocity.y < flyGain) {
                     return;
                 }
+                if (!isFreeJumpMode()) {
+                    int cost = getNextAirFlapCost();
+                    decreaseFat(cost);
+                    consecutiveAirFlaps++;
+                }
                 sound.playFlySound();
                 isFlying = true;
-                if (!isFreeJumpMode()) {
-                    decreaseFat(DEFAULT_LARDFLYLOSS);
-                }
                 velocity.y = Math.min(velocity.y, flyGain);
                 scaleX = 0.94f;
                 scaleY = 1.08f;
@@ -270,6 +283,8 @@ public class Lorenzo {
         isFlying = false;
         isLanded = true;
         coyoteTimer = COYOTE_TIME;
+        consecutiveAirFlaps = 0;
+        bonkTimer = 0f;
         velocity.y = 0;
         acceleration.y = 0;
 
@@ -320,7 +335,8 @@ public class Lorenzo {
         isLanded = false;
         isJumped = true;
         coyoteTimer = 0f;
-        velocity.y = 125f;
+        bonkTimer = BONK_STUN_TIME;
+        velocity.y = 160f;
         scaleX = 1.12f;
         scaleY = 0.88f;
         sound.playBonkSound();
@@ -332,9 +348,16 @@ public class Lorenzo {
         isFlying = true;
         coyoteTimer = 0f;
         jumpBufferTimer = 0f;
+        consecutiveAirFlaps = 0;
+        bonkTimer = 0f;
         velocity.y = upwardVelocity;
         scaleX = 0.86f;
         scaleY = 1.18f;
+    }
+
+    public void resetAirFlapStreak() {
+        consecutiveAirFlaps = 0;
+        bonkTimer = 0f;
     }
 
     public void grantUndersideImmunity(float seconds) {
@@ -366,6 +389,8 @@ public class Lorenzo {
         coyoteTimer = 0f;
         jumpBufferTimer = 0f;
         undersideImmunityTimer = 0f;
+        bonkTimer = 0f;
+        consecutiveAirFlaps = 0;
         msg = "";
         msgType = null;
         msgTimer = 0f;
@@ -425,6 +450,18 @@ public class Lorenzo {
 
     public float getJumpBufferTimer() {
         return jumpBufferTimer;
+    }
+
+    public int getConsecutiveAirFlaps() {
+        return consecutiveAirFlaps;
+    }
+
+    public int getNextAirFlapCost() {
+        return DEFAULT_LARDFLYLOSS + consecutiveAirFlaps * AIR_FLAP_LARD_STEP;
+    }
+
+    public float getBonkTimer() {
+        return bonkTimer;
     }
 
     public float getX() {

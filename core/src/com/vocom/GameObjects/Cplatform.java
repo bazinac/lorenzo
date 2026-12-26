@@ -12,11 +12,12 @@ public class Cplatform extends Scrollable {
     private final Rectangle body;
 
     public static final int PLATFORM_HEIGHT = 31;
-    public static final float CRUMBLE_DELAY = 0.22f;
+    public static final float CRUMBLE_DELAY = 0.17f;
     public static final float BOUNCE_VELOCITY = -335f;
     public static final float DISSOLVE_DURATION = 0.35f;
 
     private boolean isMet = false;
+    private boolean landedOn = false;
     private int floorNumber = 0;
     private boolean borderCloud = false;
     private int baseWidth;
@@ -141,6 +142,7 @@ public class Cplatform extends Scrollable {
         this.lastVelY = 0f;
         this.prevY = newY;
         this.isMet = false;
+        this.landedOn = false;
         this.body.set(position.x, position.y, width, PLATFORM_HEIGHT);
     }
 
@@ -223,6 +225,14 @@ public class Cplatform extends Scrollable {
 
     public void setMet(boolean b) {
         isMet = b;
+    }
+
+    public boolean isLandedOn() {
+        return landedOn;
+    }
+
+    public void setLandedOn(boolean landedOn) {
+        this.landedOn = landedOn;
     }
 
     public int getFloorNumber() {

@@ -38,16 +38,16 @@ public final class FoodRegistry {
         put(Kind.SUSHI, EffectType.NEUTRAL, 3, Kind.SUSHI);
 
         // Existing Maluses (10)
-        put(Kind.APPLE, EffectType.MALUS, -3, Kind.APPLE);
-        put(Kind.BROCCOLI, EffectType.MALUS, -5, Kind.BROCCOLI);
-        put(Kind.CABBAGE, EffectType.MALUS, -5, Kind.CABBAGE);
-        put(Kind.CARROT, EffectType.MALUS, -4, Kind.CARROT);
-        put(Kind.GARLIC, EffectType.MALUS, -2, Kind.GARLIC);
-        put(Kind.ONION, EffectType.MALUS, -2, Kind.ONION);
-        put(Kind.ORANGE, EffectType.MALUS, -1, Kind.ORANGE);
-        put(Kind.PEAR, EffectType.MALUS, -1, Kind.PEAR);
-        put(Kind.RADDISH, EffectType.MALUS, -4, Kind.RADDISH);
-        put(Kind.TOMATO, EffectType.MALUS, -3, Kind.TOMATO);
+        put(Kind.APPLE, EffectType.MALUS, -6, Kind.APPLE);
+        put(Kind.BROCCOLI, EffectType.MALUS, -8, Kind.BROCCOLI);
+        put(Kind.CABBAGE, EffectType.MALUS, -9, Kind.CABBAGE);
+        put(Kind.CARROT, EffectType.MALUS, -7, Kind.CARROT);
+        put(Kind.GARLIC, EffectType.MALUS, -5, Kind.GARLIC);
+        put(Kind.ONION, EffectType.MALUS, -5, Kind.ONION);
+        put(Kind.ORANGE, EffectType.MALUS, -4, Kind.ORANGE);
+        put(Kind.PEAR, EffectType.MALUS, -4, Kind.PEAR);
+        put(Kind.RADDISH, EffectType.MALUS, -7, Kind.RADDISH);
+        put(Kind.TOMATO, EffectType.MALUS, -6, Kind.TOMATO);
 
         // Existing Specials (2)
         put(Kind.AMANITA, EffectType.SPECIAL, 10, SpecialEffectType.RUSH, "#FF44CC", Kind.AMANITA);
