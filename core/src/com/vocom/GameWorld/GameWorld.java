@@ -64,8 +64,8 @@ public class GameWorld {
     private boolean spicyRescueAvailable = false;
     private int specialComboCount = 0;
 
-    public static final float COUNTRY_TRANSITION_DURATION = 1.6f;
-    public static final float COUNTRY_MUSIC_FADE_SECONDS = 1.8f;
+    public static final float COUNTRY_TRANSITION_DURATION = 2.6f;
+    public static final float COUNTRY_MUSIC_FADE_SECONDS = 2.6f;
     public static final float BANNER_DURATION = 3.2f;
     public static final float BORDER_FADE_DURATION = 1.6f;
     public static final float EATEN_TOAST_DURATION = 1.35f;
@@ -78,6 +78,7 @@ public class GameWorld {
     private int floorsCleared = 0;
     private int currentCountryIndex = 0;
     private int previousCountryIndex = 0;
+    private int pendingPreloadCountryIndex = -1;
     private float countryTransitionProgress = 1f;
     private float bannerTimer = BANNER_DURATION;
     private float borderFadeTimer = 0f;
@@ -203,6 +204,7 @@ public class GameWorld {
     private void updateReady(float delta) {
         readyTime += Math.max(0f, delta);
         lorenzo.updateReady(readyTime);
+        sound.update(0f);
     }
 
     private void updatePaused(float delta) {
@@ -241,6 +243,9 @@ public class GameWorld {
             return;
         }
 
+        // Update audio crossfade & async loader once per frame (not per 20ms physics sub-step)
+        sound.update(delta);
+
         // Sub-step simulation at <= 20ms to guarantee zero tunneling on frame drops
         float remaining = delta;
         while (remaining > 0.0001f && currentState == GameState.RUNNING && lorenzo.isAlive()) {
@@ -251,11 +256,14 @@ public class GameWorld {
     }
 
     private void stepRunning(float delta) {
-        sound.update(delta);
         runElapsedSeconds += delta;
 
         if (countryTransitionProgress < 1f) {
             countryTransitionProgress = Math.min(1f, countryTransitionProgress + delta / COUNTRY_TRANSITION_DURATION);
+        }
+        if (countryTransitionProgress >= 1f && pendingPreloadCountryIndex >= 0) {
+            preloadCountryAudio(pendingPreloadCountryIndex);
+            pendingPreloadCountryIndex = -1;
         }
         if (bannerTimer > 0f) {
             bannerTimer = Math.max(0f, bannerTimer - delta);
@@ -535,7 +543,7 @@ public class GameWorld {
             scroller.resetScrollSpeedForAll();
             sound.crossfadeCountryMusic(cfg.musicPath, COUNTRY_MUSIC_FADE_SECONDS);
             sound.playBorderSound();
-            preloadCountryAudio(currentCountryIndex);
+            pendingPreloadCountryIndex = currentCountryIndex;
         }
     }
 
@@ -551,6 +559,7 @@ public class GameWorld {
         int km = getDistanceKm();
         if (isPracticeRun()) {
             prefs.setPracticeBestKm(startCountryIndex, km);
+            prefs.flushIfDirty();
             currentState = GameState.GAMEOVER;
             return;
         }
@@ -561,6 +570,7 @@ public class GameWorld {
         } else {
             currentState = GameState.GAMEOVER;
         }
+        prefs.flushIfDirty();
         if (km > 0) {
             leaderboard.submitDistanceKm(km);
         }
@@ -579,6 +589,7 @@ public class GameWorld {
         boolean isNewHigh = false;
         if (isPracticeRun()) {
             prefs.setPracticeBestKm(startCountryIndex, km);
+            prefs.flushIfDirty();
         } else {
             isNewHigh = km > prefs.getHighScore();
             prefs.setLastScore(km);
@@ -737,6 +748,7 @@ public class GameWorld {
         activeSpecialTintHex = null;
         activeSpecialSourceName = "";
         scroller.setPlatformWidthMultiplier(1f);
+        prefs.flushIfDirty();
         sound.stopAllMusic();
         if (onReturnToMenu != null) {
             onReturnToMenu.run();
@@ -780,6 +792,7 @@ public class GameWorld {
         resumeCountdownTimer = 0f;
         scroller.stop();
         lorenzo.pause();
+        prefs.flushIfDirty();
         sound.pauseAllMusic();
     }
 
@@ -799,6 +812,7 @@ public class GameWorld {
     }
 
     public void onAppPause() {
+        prefs.flushIfDirty();
         if (currentState == GameState.RUNNING || currentState == GameState.RESUMING) {
             paused();
         } else {
@@ -830,6 +844,7 @@ public class GameWorld {
         floorsCleared = startCountryIndex * JourneyConfig.FLOORS_PER_COUNTRY;
         currentCountryIndex = startCountryIndex;
         previousCountryIndex = startCountryIndex;
+        pendingPreloadCountryIndex = -1;
         countryTransitionProgress = 1f;
         bannerTimer = BANNER_DURATION;
         borderFadeTimer = 0f;

@@ -26,6 +26,7 @@ public class GamePrefs {
 
     private final Preferences prefs;
     private final Set<String> discoveredFoods = new HashSet<String>();
+    private boolean dirty = false;
 
     public GamePrefs(Preferences prefs) {
         this.prefs = prefs;
@@ -82,12 +83,20 @@ public class GamePrefs {
         return new GamePrefs(Gdx.app.getPreferences(PREFS_NAME));
     }
 
+    public void flushIfDirty() {
+        if (dirty) {
+            dirty = false;
+            prefs.flush();
+        }
+    }
+
     public int getHighScore() {
         return prefs.getInteger(KEY_HIGH_SCORE, 0);
     }
 
     public void setHighScore(int val) {
         prefs.putInteger(KEY_HIGH_SCORE, val);
+        dirty = false;
         prefs.flush();
     }
 
@@ -97,6 +106,7 @@ public class GamePrefs {
 
     public void setLastScore(int val) {
         prefs.putInteger(KEY_LAST_SCORE, val);
+        dirty = false;
         prefs.flush();
     }
 
@@ -106,6 +116,7 @@ public class GamePrefs {
 
     public void setSoundEnabled(boolean enabled) {
         prefs.putBoolean(KEY_SOUND, enabled);
+        dirty = false;
         prefs.flush();
     }
 
@@ -115,6 +126,7 @@ public class GamePrefs {
 
     public void setIntroPlayed(boolean played) {
         prefs.putBoolean(KEY_INTRO_PLAYED, played);
+        dirty = false;
         prefs.flush();
     }
 
@@ -125,7 +137,7 @@ public class GamePrefs {
     public void setFurthestCountry(int countryIndex) {
         if (countryIndex > getFurthestCountry()) {
             prefs.putInteger(KEY_FURTHEST_COUNTRY, countryIndex);
-            prefs.flush();
+            dirty = true;
         }
     }
 
@@ -136,7 +148,7 @@ public class GamePrefs {
     public void setFurthestFloor(int floor) {
         if (floor > getFurthestFloor()) {
             prefs.putInteger(KEY_FURTHEST_FLOOR, floor);
-            prefs.flush();
+            dirty = true;
         }
     }
 
@@ -146,6 +158,7 @@ public class GamePrefs {
 
     public void incrementVictories() {
         prefs.putInteger(KEY_VICTORIES, getVictoriesCount() + 1);
+        dirty = false;
         prefs.flush();
     }
 
@@ -162,7 +175,7 @@ public class GamePrefs {
                 sb.append(name);
             }
             prefs.putString(KEY_DISCOVERED_FOODS, sb.toString());
-            prefs.flush();
+            dirty = true;
         }
     }
 
@@ -181,6 +194,7 @@ public class GamePrefs {
     public void setPracticeBestKm(int startCountry, int km) {
         if (km > getPracticeBestKm(startCountry)) {
             prefs.putInteger(KEY_PRACTICE_BEST_PREFIX + startCountry, km);
+            dirty = false;
             prefs.flush();
         }
     }
@@ -201,6 +215,7 @@ public class GamePrefs {
     public void setLanguage(String language) {
         String normalized = LANG_CS.equals(language) ? LANG_CS : LANG_EN;
         prefs.putString(KEY_LANGUAGE, normalized);
+        dirty = false;
         prefs.flush();
     }
 

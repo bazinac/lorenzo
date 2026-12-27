@@ -1,8 +1,26 @@
 package com.vocom.Helpers;
 
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+import com.badlogic.gdx.Application;
+import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.audio.Music;
 
 public class SoundController implements GameAudio {
+
+    private static final float VOLUME_SEND_THRESHOLD = 0.015f;
+
+    private static final ExecutorService ANDROID_MUSIC_EXECUTOR = Executors.newSingleThreadExecutor(new ThreadFactory() {
+        @Override
+        public Thread newThread(Runnable r) {
+            Thread t = new Thread(r, "lorenzo-music-worker");
+            t.setDaemon(true);
+            return t;
+        }
+    });
 
     private final GameAssets assets;
     private final boolean soundEnabled;
@@ -11,13 +29,25 @@ public class SoundController implements GameAudio {
     private Music activeSpecialMusic;
     private Music fadingOutMusic;
     private Music pendingCountryMusic;
+    private String pendingLoadCrossfadePath = null;
+    private float pendingLoadFadeSeconds = 0f;
+
     private float fadeElapsed = 0f;
     private float fadeDuration = 0f;
     private float fadeInStartVolume = 0f;
     private float fadingOutStartVolume = 1f;
+    private float activeCountryVolume = 1f;
+    private float fadingOutVolume = 0f;
+    private float lastSentActiveVol = -1f;
+    private float lastSentFadeOutVol = -1f;
+
+    // Logical playback state kept strictly on GL thread to avoid Android MediaPlayer Binder IPC stalls
+    private boolean countryPlaying = false;
+    private boolean fadingOutPlaying = false;
     private boolean beerActive = false;
     private boolean amanitaActive = false;
     private boolean customSpecialActive = false;
+    private boolean littleFaithPlaying = false;
     private boolean appPaused = false;
     private boolean pausedCountryMusic = false;
     private boolean pausedFadingOutMusic = false;
@@ -26,17 +56,44 @@ public class SoundController implements GameAudio {
     private boolean pausedAmanitaMusic = false;
     private boolean pausedLittleFaith = false;
 
+    private final AtomicBoolean volumeTaskQueued = new AtomicBoolean(false);
+    private volatile Music volTargetActive;
+    private volatile float volTargetActiveVal;
+    private volatile Music volTargetFadeOut;
+    private volatile float volTargetFadeOutVal;
+
     public SoundController(GameAssets assets, boolean soundEnabled) {
         this.assets = assets;
         this.soundEnabled = soundEnabled;
         this.activeCountryMusic = assets.balticLevity;
     }
 
+    private static boolean isAndroid() {
+        return Gdx.app != null && Gdx.app.getType() == Application.ApplicationType.Android;
+    }
+
+    private static void dispatchMusic(final Runnable task) {
+        if (isAndroid()) {
+            ANDROID_MUSIC_EXECUTOR.execute(new Runnable() {
+                @Override
+                public void run() {
+                    try {
+                        task.run();
+                    } catch (Throwable ignored) {
+                        // Guard worker thread against OEM MediaPlayer illegal state exceptions
+                    }
+                }
+            });
+        } else {
+            try {
+                task.run();
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private boolean isSpecialMusicActive() {
-        return beerActive || amanitaActive || customSpecialActive
-                || assets.beerMusic.isPlaying()
-                || assets.amanitaMusic.isPlaying()
-                || (activeSpecialMusic != null && activeSpecialMusic.isPlaying());
+        return beerActive || amanitaActive || customSpecialActive;
     }
 
     private static float clamp01(float value) {
@@ -49,30 +106,135 @@ public class SoundController implements GameAudio {
         return value;
     }
 
-    private void stopAndResetMusic(Music music) {
-        if (music != null) {
-            music.setLooping(false);
-            music.stop();
-            music.setVolume(1f);
+    private void clearVolTarget(Music music) {
+        if (music == null) {
+            return;
         }
+        if (volTargetActive == music) {
+            volTargetActive = null;
+        }
+        if (volTargetFadeOut == music) {
+            volTargetFadeOut = null;
+        }
+    }
+
+    private void queueVolumeUpdate(Music active, float activeVol, Music fadeOut, float fadeOutVol) {
+        volTargetActive = active;
+        volTargetActiveVal = activeVol;
+        volTargetFadeOut = fadeOut;
+        volTargetFadeOutVal = fadeOutVol;
+        if (!isAndroid()) {
+            applyQueuedVolumes();
+            return;
+        }
+        if (volumeTaskQueued.compareAndSet(false, true)) {
+            dispatchMusic(new Runnable() {
+                @Override
+                public void run() {
+                    volumeTaskQueued.set(false);
+                    applyQueuedVolumes();
+                }
+            });
+        }
+    }
+
+    private void applyQueuedVolumes() {
+        Music a = volTargetActive;
+        float av = volTargetActiveVal;
+        Music f = volTargetFadeOut;
+        float fv = volTargetFadeOutVal;
+        if (a != null) {
+            a.setVolume(av);
+        }
+        if (f != null) {
+            f.setVolume(fv);
+        }
+    }
+
+    private void stopAndResetMusic(final Music music) {
+        if (music == null) {
+            return;
+        }
+        clearVolTarget(music);
+        dispatchMusic(new Runnable() {
+            @Override
+            public void run() {
+                music.setLooping(false);
+                music.stop();
+                music.setVolume(1f);
+            }
+        });
+    }
+
+    private void startMusicOnWorker(final Music music, final float volume, final boolean looping) {
+        if (music == null) {
+            return;
+        }
+        clearVolTarget(music);
+        dispatchMusic(new Runnable() {
+            @Override
+            public void run() {
+                music.setLooping(looping);
+                music.setVolume(volume);
+                if (!music.isPlaying()) {
+                    music.play();
+                }
+            }
+        });
+    }
+
+    private void pauseMusicOnWorker(final Music music, final boolean resetVolume) {
+        if (music == null) {
+            return;
+        }
+        clearVolTarget(music);
+        dispatchMusic(new Runnable() {
+            @Override
+            public void run() {
+                if (resetVolume) {
+                    music.setVolume(1f);
+                }
+                if (music.isPlaying()) {
+                    music.pause();
+                }
+            }
+        });
+    }
+
+    private void resumeMusicOnWorker(final Music music) {
+        if (music == null) {
+            return;
+        }
+        dispatchMusic(new Runnable() {
+            @Override
+            public void run() {
+                if (!music.isPlaying()) {
+                    music.play();
+                }
+            }
+        });
     }
 
     private void clearFadeState() {
         stopAndResetMusic(fadingOutMusic);
         fadingOutMusic = null;
+        fadingOutPlaying = false;
+        fadingOutVolume = 0f;
+        pendingLoadCrossfadePath = null;
+        pendingLoadFadeSeconds = 0f;
         fadeElapsed = 0f;
         fadeDuration = 0f;
         fadeInStartVolume = 0f;
         fadingOutStartVolume = 1f;
+        lastSentActiveVol = -1f;
+        lastSentFadeOutVol = -1f;
     }
 
     private void pauseCountryMusicForSpecial() {
         clearFadeState();
-        if (activeCountryMusic != null) {
-            activeCountryMusic.setVolume(1f);
-            if (activeCountryMusic.isPlaying()) {
-                activeCountryMusic.pause();
-            }
+        if (activeCountryMusic != null && countryPlaying) {
+            activeCountryVolume = 1f;
+            pauseMusicOnWorker(activeCountryMusic, true);
         }
     }
 
@@ -89,29 +251,32 @@ public class SoundController implements GameAudio {
     public void pauseAllMusic() {
         appPaused = true;
         clearPausedFlags();
-        if (activeCountryMusic != null && activeCountryMusic.isPlaying()) {
+        if (activeCountryMusic != null && countryPlaying) {
             pausedCountryMusic = true;
-            activeCountryMusic.pause();
+            countryPlaying = false;
+            pauseMusicOnWorker(activeCountryMusic, false);
         }
-        if (fadingOutMusic != null && fadingOutMusic.isPlaying()) {
+        if (fadingOutMusic != null && fadingOutPlaying) {
             pausedFadingOutMusic = true;
-            fadingOutMusic.pause();
+            fadingOutPlaying = false;
+            pauseMusicOnWorker(fadingOutMusic, false);
         }
-        if (activeSpecialMusic != null && activeSpecialMusic.isPlaying()) {
+        if (activeSpecialMusic != null && customSpecialActive) {
             pausedSpecialMusic = true;
-            activeSpecialMusic.pause();
+            pauseMusicOnWorker(activeSpecialMusic, false);
         }
-        if (assets.beerMusic.isPlaying()) {
+        if (beerActive) {
             pausedBeerMusic = true;
-            assets.beerMusic.pause();
+            pauseMusicOnWorker(assets.beerMusic, false);
         }
-        if (assets.amanitaMusic.isPlaying()) {
+        if (amanitaActive) {
             pausedAmanitaMusic = true;
-            assets.amanitaMusic.pause();
+            pauseMusicOnWorker(assets.amanitaMusic, false);
         }
-        if (assets.littleFaith.isPlaying()) {
+        if (littleFaithPlaying) {
             pausedLittleFaith = true;
-            assets.littleFaith.pause();
+            littleFaithPlaying = false;
+            pauseMusicOnWorker(assets.littleFaith, false);
         }
     }
 
@@ -122,23 +287,26 @@ public class SoundController implements GameAudio {
             clearPausedFlags();
             return;
         }
-        if (pausedCountryMusic && activeCountryMusic != null && !activeCountryMusic.isPlaying()) {
-            activeCountryMusic.play();
+        if (pausedCountryMusic && activeCountryMusic != null) {
+            countryPlaying = true;
+            resumeMusicOnWorker(activeCountryMusic);
         }
-        if (pausedFadingOutMusic && fadingOutMusic != null && !fadingOutMusic.isPlaying()) {
-            fadingOutMusic.play();
+        if (pausedFadingOutMusic && fadingOutMusic != null) {
+            fadingOutPlaying = true;
+            resumeMusicOnWorker(fadingOutMusic);
         }
-        if (pausedSpecialMusic && activeSpecialMusic != null && !activeSpecialMusic.isPlaying()) {
-            activeSpecialMusic.play();
+        if (pausedSpecialMusic && activeSpecialMusic != null) {
+            resumeMusicOnWorker(activeSpecialMusic);
         }
-        if (pausedBeerMusic && !assets.beerMusic.isPlaying()) {
-            assets.beerMusic.play();
+        if (pausedBeerMusic) {
+            resumeMusicOnWorker(assets.beerMusic);
         }
-        if (pausedAmanitaMusic && !assets.amanitaMusic.isPlaying()) {
-            assets.amanitaMusic.play();
+        if (pausedAmanitaMusic) {
+            resumeMusicOnWorker(assets.amanitaMusic);
         }
-        if (pausedLittleFaith && !assets.littleFaith.isPlaying()) {
-            assets.littleFaith.play();
+        if (pausedLittleFaith) {
+            littleFaithPlaying = true;
+            resumeMusicOnWorker(assets.littleFaith);
         }
         clearPausedFlags();
     }
@@ -157,15 +325,14 @@ public class SoundController implements GameAudio {
             stopAndResetMusic(activeCountryMusic);
         }
         activeCountryMusic = next;
+        activeCountryVolume = 1f;
         if (isSpecialMusicActive() || appPaused) {
+            countryPlaying = false;
             pendingCountryMusic = next;
             return;
         }
-        activeCountryMusic.setVolume(1f);
-        activeCountryMusic.setLooping(true);
-        if (!activeCountryMusic.isPlaying()) {
-            activeCountryMusic.play();
-        }
+        countryPlaying = true;
+        startMusicOnWorker(activeCountryMusic, 1f, true);
     }
 
     @Override
@@ -173,19 +340,66 @@ public class SoundController implements GameAudio {
         if (!soundEnabled) {
             return;
         }
-        Music next = assets.getCountryMusic(musicPath);
         if (isSpecialMusicActive()) {
-            pendingCountryMusic = next;
+            pendingLoadCrossfadePath = null;
+            pendingLoadFadeSeconds = 0f;
+            if (assets.isMusicReady(musicPath)) {
+                pendingCountryMusic = assets.getCountryMusic(musicPath);
+            } else {
+                assets.preloadMusicAsync(musicPath);
+                pendingLoadCrossfadePath = musicPath;
+                pendingLoadFadeSeconds = fadeSeconds;
+            }
             return;
         }
         pendingCountryMusic = null;
 
+        // Non-blocking deferred crossfade when the next track is still loading
+        if (!assets.isMusicReady(musicPath)) {
+            assets.preloadMusicAsync(musicPath);
+            if (fadingOutMusic != null) {
+                stopAndResetMusic(fadingOutMusic);
+                fadingOutMusic = null;
+                fadingOutPlaying = false;
+                fadingOutVolume = 0f;
+            }
+            if (activeCountryMusic != null && countryPlaying) {
+                fadingOutMusic = activeCountryMusic;
+                fadingOutPlaying = true;
+                fadingOutStartVolume = activeCountryVolume > 0f ? activeCountryVolume : 1f;
+                fadingOutVolume = fadingOutStartVolume;
+            } else {
+                stopAndResetMusic(activeCountryMusic);
+                fadingOutMusic = null;
+                fadingOutPlaying = false;
+                fadingOutStartVolume = 1f;
+                fadingOutVolume = 0f;
+            }
+            activeCountryMusic = null;
+            countryPlaying = false;
+            activeCountryVolume = 0f;
+            fadeElapsed = 0f;
+            fadeDuration = Math.max(0.5f, fadeSeconds);
+            fadeInStartVolume = 0f;
+            lastSentActiveVol = -1f;
+            lastSentFadeOutVol = -1f;
+            pendingLoadCrossfadePath = musicPath;
+            pendingLoadFadeSeconds = fadeSeconds;
+            return;
+        }
+
+        pendingLoadCrossfadePath = null;
+        pendingLoadFadeSeconds = 0f;
+        Music next = assets.getCountryMusic(musicPath);
+
         if (next == activeCountryMusic) {
             if (fadingOutMusic == null && fadeDuration <= 0f) {
-                activeCountryMusic.setVolume(1f);
-                activeCountryMusic.setLooping(true);
-                if (!activeCountryMusic.isPlaying()) {
-                    activeCountryMusic.play();
+                activeCountryVolume = 1f;
+                if (!countryPlaying && !appPaused) {
+                    countryPlaying = true;
+                    startMusicOnWorker(activeCountryMusic, 1f, true);
+                } else {
+                    queueVolumeUpdate(activeCountryMusic, 1f, null, 0f);
                 }
             }
             return;
@@ -199,32 +413,42 @@ public class SoundController implements GameAudio {
         float nextStartVolume = 0f;
         if (fadingOutMusic != null) {
             if (fadingOutMusic == next) {
-                nextStartVolume = clamp01(fadingOutMusic.getVolume());
+                nextStartVolume = clamp01(fadingOutVolume);
                 fadingOutMusic = null;
+                fadingOutPlaying = false;
+                fadingOutVolume = 0f;
             } else {
                 stopAndResetMusic(fadingOutMusic);
                 fadingOutMusic = null;
+                fadingOutPlaying = false;
+                fadingOutVolume = 0f;
             }
         }
 
-        if (activeCountryMusic != null && activeCountryMusic.isPlaying()) {
+        if (activeCountryMusic != null && countryPlaying) {
             fadingOutMusic = activeCountryMusic;
-            float currentVol = clamp01(fadingOutMusic.getVolume());
+            fadingOutPlaying = true;
+            float currentVol = clamp01(activeCountryVolume);
             fadingOutStartVolume = currentVol > 0f ? currentVol : 1f;
+            fadingOutVolume = fadingOutStartVolume;
         } else {
             stopAndResetMusic(activeCountryMusic);
             fadingOutMusic = null;
+            fadingOutPlaying = false;
             fadingOutStartVolume = 1f;
+            fadingOutVolume = 0f;
         }
 
         activeCountryMusic = next;
         fadeElapsed = 0f;
         fadeDuration = fadeSeconds;
         fadeInStartVolume = nextStartVolume;
-        activeCountryMusic.setLooping(true);
-        activeCountryMusic.setVolume(fadeInStartVolume);
-        if (!activeCountryMusic.isPlaying()) {
-            activeCountryMusic.play();
+        activeCountryVolume = fadeInStartVolume;
+        lastSentActiveVol = fadeInStartVolume;
+        lastSentFadeOutVol = fadingOutVolume;
+        countryPlaying = !appPaused;
+        if (!appPaused) {
+            startMusicOnWorker(activeCountryMusic, fadeInStartVolume, true);
         }
     }
 
@@ -237,36 +461,94 @@ public class SoundController implements GameAudio {
 
     @Override
     public void update(float delta) {
-        assets.updateAsyncLoading();
-        if (!soundEnabled || fadeDuration <= 0f || delta <= 0f || isSpecialMusicActive()) {
+        // Avoid competing I/O during active ready-track crossfades
+        if (pendingLoadCrossfadePath != null || fadeDuration <= 0f) {
+            assets.updateAsyncLoading();
+        }
+        if (!soundEnabled || isSpecialMusicActive()) {
             return;
         }
+
+        // Complete deferred crossfade once the track finishes async loading
+        if (pendingLoadCrossfadePath != null && assets.isMusicReady(pendingLoadCrossfadePath)) {
+            String readyPath = pendingLoadCrossfadePath;
+            float targetFade = pendingLoadFadeSeconds;
+            pendingLoadCrossfadePath = null;
+            pendingLoadFadeSeconds = 0f;
+            if (!appPaused) {
+                Music next = assets.getCountryMusic(readyPath);
+                float remaining = Math.max(1.0f, fadeDuration > 0f ? (fadeDuration - fadeElapsed) : targetFade);
+                activeCountryMusic = next;
+                activeCountryVolume = 0f;
+                fadeInStartVolume = 0f;
+                fadeElapsed = 0f;
+                fadeDuration = remaining;
+                lastSentActiveVol = 0f;
+                if (fadingOutMusic != null) {
+                    fadingOutStartVolume = fadingOutVolume > 0f ? fadingOutVolume : 1f;
+                    lastSentFadeOutVol = fadingOutVolume;
+                }
+                countryPlaying = true;
+                startMusicOnWorker(activeCountryMusic, 0f, true);
+            }
+        }
+
+        if (fadeDuration <= 0f || delta <= 0f || appPaused) {
+            return;
+        }
+
         fadeElapsed += delta;
         float t = Math.min(1f, fadeElapsed / fadeDuration);
+        float smooth = t * t * (3f - 2f * t);
+        float angle = smooth * (float) (Math.PI * 0.5);
+        float volIn = fadeInStartVolume + (1f - fadeInStartVolume) * (float) Math.sin(angle);
+        float volOut = fadingOutStartVolume * (float) Math.cos(angle);
 
-        if (activeCountryMusic != null) {
-            activeCountryMusic.setVolume(fadeInStartVolume + (1f - fadeInStartVolume) * t);
-        }
-        if (fadingOutMusic != null) {
-            fadingOutMusic.setVolume(fadingOutStartVolume * (1f - t));
+        activeCountryVolume = volIn;
+        fadingOutVolume = volOut;
+
+        boolean sendActive = activeCountryMusic != null
+                && (t >= 1f || Math.abs(volIn - lastSentActiveVol) >= VOLUME_SEND_THRESHOLD);
+        boolean sendFadeOut = fadingOutMusic != null
+                && (t >= 1f || Math.abs(volOut - lastSentFadeOutVol) >= VOLUME_SEND_THRESHOLD);
+        if (sendActive || sendFadeOut) {
+            if (sendActive) {
+                lastSentActiveVol = volIn;
+            }
+            if (sendFadeOut) {
+                lastSentFadeOutVol = volOut;
+            }
+            queueVolumeUpdate(
+                    sendActive ? activeCountryMusic : null, volIn,
+                    sendFadeOut ? fadingOutMusic : null, volOut
+            );
         }
 
         if (t >= 1f) {
             stopAndResetMusic(fadingOutMusic);
             fadingOutMusic = null;
+            fadingOutPlaying = false;
+            fadingOutVolume = 0f;
             if (activeCountryMusic != null) {
-                activeCountryMusic.setVolume(1f);
+                activeCountryVolume = 1f;
+                lastSentActiveVol = 1f;
             }
             fadeElapsed = 0f;
             fadeDuration = 0f;
             fadeInStartVolume = 0f;
             fadingOutStartVolume = 1f;
+            lastSentFadeOutVol = -1f;
         }
     }
 
     public void resumeCountryMusic() {
         if (!soundEnabled) {
             return;
+        }
+        if (pendingLoadCrossfadePath != null && assets.isMusicReady(pendingLoadCrossfadePath)) {
+            pendingCountryMusic = assets.getCountryMusic(pendingLoadCrossfadePath);
+            pendingLoadCrossfadePath = null;
+            pendingLoadFadeSeconds = 0f;
         }
         if (pendingCountryMusic != null) {
             clearFadeState();
@@ -275,17 +557,18 @@ public class SoundController implements GameAudio {
             }
             activeCountryMusic = pendingCountryMusic;
             pendingCountryMusic = null;
-        } else if (fadeDuration > 0f && activeCountryMusic != null && activeCountryMusic.isPlaying()) {
+        } else if (fadeDuration > 0f && activeCountryMusic != null && countryPlaying) {
             return;
         }
 
         if (activeCountryMusic == null) {
             activeCountryMusic = assets.balticLevity;
         }
-        activeCountryMusic.setVolume(1f);
-        activeCountryMusic.setLooping(true);
-        if (!activeCountryMusic.isPlaying()) {
-            activeCountryMusic.play();
+        activeCountryVolume = 1f;
+        lastSentActiveVol = 1f;
+        if (!appPaused) {
+            countryPlaying = true;
+            startMusicOnWorker(activeCountryMusic, 1f, true);
         }
     }
 
@@ -294,12 +577,21 @@ public class SoundController implements GameAudio {
         beerActive = false;
         amanitaActive = false;
         customSpecialActive = false;
+        countryPlaying = false;
+        fadingOutPlaying = false;
+        littleFaithPlaying = false;
         clearPausedFlags();
         pendingCountryMusic = null;
+        pendingLoadCrossfadePath = null;
+        pendingLoadFadeSeconds = 0f;
         fadeElapsed = 0f;
         fadeDuration = 0f;
         fadeInStartVolume = 0f;
         fadingOutStartVolume = 1f;
+        activeCountryVolume = 1f;
+        fadingOutVolume = 0f;
+        lastSentActiveVol = -1f;
+        lastSentFadeOutVol = -1f;
         if (!soundEnabled) {
             fadingOutMusic = null;
             activeSpecialMusic = null;
@@ -326,12 +618,16 @@ public class SoundController implements GameAudio {
         pendingCountryMusic = null;
         pausedCountryMusic = false;
         pausedFadingOutMusic = false;
+        countryPlaying = false;
         if (!soundEnabled) {
             fadeElapsed = 0f;
             fadeDuration = 0f;
             fadeInStartVolume = 0f;
             fadingOutStartVolume = 1f;
             fadingOutMusic = null;
+            fadingOutPlaying = false;
+            pendingLoadCrossfadePath = null;
+            pendingLoadFadeSeconds = 0f;
             return;
         }
         clearFadeState();
@@ -344,17 +640,17 @@ public class SoundController implements GameAudio {
     @Override
     public void startLittleFaith() {
         if (soundEnabled) {
-            assets.littleFaith.setVolume(1f);
-            assets.littleFaith.play();
+            littleFaithPlaying = true;
+            startMusicOnWorker(assets.littleFaith, 1f, false);
         }
     }
 
     @Override
     public void stopLittleFaith() {
         pausedLittleFaith = false;
-        if (soundEnabled && assets.littleFaith.isPlaying()) {
-            assets.littleFaith.stop();
-            assets.littleFaith.setVolume(1f);
+        if (soundEnabled && littleFaithPlaying) {
+            littleFaithPlaying = false;
+            stopAndResetMusic(assets.littleFaith);
         }
     }
 
@@ -365,25 +661,24 @@ public class SoundController implements GameAudio {
         }
         pauseCountryMusicForSpecial();
         stopAndResetMusic(activeSpecialMusic);
-        if (assets.beerMusic.isPlaying()) {
-            assets.beerMusic.stop();
-            assets.beerMusic.setVolume(1f);
+        if (beerActive) {
+            stopAndResetMusic(assets.beerMusic);
         }
-        if (assets.amanitaMusic.isPlaying()) {
-            assets.amanitaMusic.stop();
-            assets.amanitaMusic.setVolume(1f);
+        if (amanitaActive) {
+            stopAndResetMusic(assets.amanitaMusic);
         }
         beerActive = false;
         amanitaActive = false;
         customSpecialActive = true;
         activeSpecialMusic = assets.getSpecialMusic(musicPath);
-        activeSpecialMusic.setLooping(true);
-        activeSpecialMusic.setVolume(1f);
-        activeSpecialMusic.play();
+        startMusicOnWorker(activeSpecialMusic, 1f, true);
     }
 
     @Override
     public void stopSpecialMusic() {
+        boolean wasCustom = customSpecialActive;
+        boolean wasBeer = beerActive;
+        boolean wasAmanita = amanitaActive;
         customSpecialActive = false;
         beerActive = false;
         amanitaActive = false;
@@ -391,15 +686,15 @@ public class SoundController implements GameAudio {
             activeSpecialMusic = null;
             return;
         }
-        stopAndResetMusic(activeSpecialMusic);
-        activeSpecialMusic = null;
-        if (assets.beerMusic.isPlaying()) {
-            assets.beerMusic.stop();
-            assets.beerMusic.setVolume(1f);
+        if (wasCustom || activeSpecialMusic != null) {
+            stopAndResetMusic(activeSpecialMusic);
+            activeSpecialMusic = null;
         }
-        if (assets.amanitaMusic.isPlaying()) {
-            assets.amanitaMusic.stop();
-            assets.amanitaMusic.setVolume(1f);
+        if (wasBeer) {
+            stopAndResetMusic(assets.beerMusic);
+        }
+        if (wasAmanita) {
+            stopAndResetMusic(assets.amanitaMusic);
         }
     }
 
@@ -410,18 +705,18 @@ public class SoundController implements GameAudio {
             stopAndResetMusic(activeSpecialMusic);
             activeSpecialMusic = null;
             customSpecialActive = false;
+            amanitaActive = false;
             beerActive = true;
-            assets.beerMusic.setVolume(1f);
-            assets.beerMusic.play();
+            startMusicOnWorker(assets.beerMusic, 1f, true);
         }
     }
 
     @Override
     public void stopBeerMusic() {
+        boolean wasBeer = beerActive;
         beerActive = false;
-        if (soundEnabled && assets.beerMusic.isPlaying()) {
-            assets.beerMusic.stop();
-            assets.beerMusic.setVolume(1f);
+        if (soundEnabled && wasBeer) {
+            stopAndResetMusic(assets.beerMusic);
         }
     }
 
@@ -432,18 +727,18 @@ public class SoundController implements GameAudio {
             stopAndResetMusic(activeSpecialMusic);
             activeSpecialMusic = null;
             customSpecialActive = false;
+            beerActive = false;
             amanitaActive = true;
-            assets.amanitaMusic.setVolume(1f);
-            assets.amanitaMusic.play();
+            startMusicOnWorker(assets.amanitaMusic, 1f, true);
         }
     }
 
     @Override
     public void stopAmanitaMusic() {
+        boolean wasAmanita = amanitaActive;
         amanitaActive = false;
-        if (soundEnabled && assets.amanitaMusic.isPlaying()) {
-            assets.amanitaMusic.stop();
-            assets.amanitaMusic.setVolume(1f);
+        if (soundEnabled && wasAmanita) {
+            stopAndResetMusic(assets.amanitaMusic);
         }
     }
 
@@ -527,7 +822,7 @@ public class SoundController implements GameAudio {
     @Override
     public void playBorderSound() {
         if (soundEnabled && assets.borderSfx != null) {
-            assets.borderSfx.play(0.8f);
+            assets.borderSfx.play(0.55f);
         }
     }
 

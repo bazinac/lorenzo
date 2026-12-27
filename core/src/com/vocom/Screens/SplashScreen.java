@@ -122,11 +122,11 @@ public class SplashScreen implements Screen {
         batcher.begin();
         vocomLogo.draw(batcher);
         bazinacLogo.draw(batcher);
-        BitmapFont f = game.getAssets().fontUpheavalGray;
+        BitmapFont f = game.getAssets().fontUi;
         String skipText = L10n.t("splash.tap_to_skip");
-        f.getData().setScale(1.05f, -1.05f);
+        f.getData().setScale(0.54f, -0.54f);
         glyphLayout.setText(f, skipText);
-        f.setColor(0.35f, 0.35f, 0.40f, 0.72f);
+        f.setColor(0.24f, 0.28f, 0.36f, 0.85f);
         f.draw(batcher, skipText, (viewport.getWorldWidth() - glyphLayout.width) * 0.5f, 44f);
         f.setColor(1f, 1f, 1f, 1f);
         f.getData().setScale(1f, 1f);

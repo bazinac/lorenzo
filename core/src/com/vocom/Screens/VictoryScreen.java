@@ -24,6 +24,7 @@ import com.vocom.GameWorld.CountryFlagRenderer;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.L10n;
 import com.vocom.Helpers.SoundController;
+import com.vocom.Helpers.UiText;
 import com.vocom.Journey.RunStats;
 import com.vocom.Lorenzo.LorenzoGame;
 
@@ -99,6 +100,9 @@ public class VictoryScreen implements Screen {
     private float viewLeft = 0f;
     private float safeLeft = 0f;
     private float safeRight = 0f;
+    private int lastInsetVersion = -1;
+    private int lastWidth = 0;
+    private int lastHeight = 0;
 
     private int beat = BEAT_ARRIVAL;
     private float beatTime = 0f;
@@ -235,9 +239,11 @@ public class VictoryScreen implements Screen {
     private void updateLayout(int width, int height) {
         viewport.update(width, height, false);
         float worldW = viewport.getWorldWidth();
-        float scale = worldW > 0f ? viewport.getScreenWidth() / worldW : 0f;
-        safeLeft = scale > 0f ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
-        safeRight = scale > 0f ? Gdx.graphics.getSafeInsetRight() / scale : 0f;
+        safeLeft = UiText.safeInsetLeft(worldW, viewport.getScreenWidth());
+        safeRight = UiText.safeInsetRight(worldW, viewport.getScreenWidth());
+        lastWidth = width;
+        lastHeight = height;
+        lastInsetVersion = UiText.getHardwareInsetVersion();
         viewLeft = (GAME_WIDTH - worldW) * 0.5f;
         cam.position.set(GAME_WIDTH * 0.5f, GAME_HEIGHT * 0.5f, 0f);
         cam.update();
@@ -247,7 +253,7 @@ public class VictoryScreen implements Screen {
     private void layoutButtons() {
         float worldW = viewport.getWorldWidth();
         float rightEdge = viewLeft + worldW - safeRight;
-        skipRect.set(rightEdge - 146f, 18f, 124f, 44f);
+        skipRect.set(rightEdge - 158f, 20f, 124f, 44f);
 
         float center = viewLeft + safeLeft + (worldW - safeLeft - safeRight) * 0.5f;
         float btnY = GAME_HEIGHT - 92f;
@@ -274,18 +280,17 @@ public class VictoryScreen implements Screen {
     }
 
     private void restoreFonts() {
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
-        assets.fontUpheavalRed.getData().setScale(1f);
-        assets.fontUpheavalRed.setColor(Color.WHITE);
-        assets.fontUpheavalGreen.getData().setScale(1f);
-        assets.fontUpheavalGreen.setColor(Color.WHITE);
-        assets.fontUpheavalGray.getData().setScale(1f);
-        assets.fontUpheavalGray.setColor(Color.WHITE);
+        assets.fontDisplay.getData().setScale(1f);
+        assets.fontDisplay.setColor(Color.WHITE);
+        assets.fontUi.getData().setScale(1f);
+        assets.fontUi.setColor(Color.WHITE);
     }
 
     @Override
     public void render(float delta) {
+        if (lastInsetVersion != UiText.getHardwareInsetVersion() && lastWidth > 0 && lastHeight > 0) {
+            updateLayout(lastWidth, lastHeight);
+        }
         runTime += delta;
         beatTime += delta;
 
@@ -414,9 +419,9 @@ public class VictoryScreen implements Screen {
         batcher.draw(lorFrame, lorX, py + 130f - bob, 94f, 122f);
         batcher.draw(assets.lorenzo, px + 412f, py + 132f + bob * 0.6f, -94f, 122f);
         batcher.draw(assets.lorenzo, px + 522f, py + 128f - bob * 0.6f, -94f, 122f);
-        drawFitCenteredShadow(assets.fontUpheaval, L10n.t("victory.parlor_sign"), centerX, py - 12f, 196f, 1.15f, 1f, 0.88f, 0.34f, 2f);
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
+        UiText.drawFitInRect(batcher, assets.fontDisplay, glyphLayout, L10n.t("victory.parlor_sign"),
+                centerX - 106f, py - 18f, 212f, 38f, 8f, 0.56f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
         batcher.end();
 
         drawTopCard(L10n.t("victory.arr.title"),
@@ -476,7 +481,8 @@ public class VictoryScreen implements Screen {
         batcher.begin();
         batcher.enableBlending();
         // Rising "<3" hearts from behind parlor roof
-        assets.fontUpheavalRed.getData().setScale(1.65f);
+        assets.fontDisplay.getData().setScale(0.76f);
+        assets.fontDisplay.setColor(1f, 0.32f, 0.44f, 0.96f);
         for (int i = 0; i < HEART_COUNT; i++) {
             heartY[i] -= heartSpeed[i] * delta;
             if (heartY[i] < 0f) {
@@ -485,15 +491,14 @@ public class VictoryScreen implements Screen {
             }
             float hy = py + 120f - (280f - heartY[i]);
             if (hy > 296f && hy < GAME_HEIGHT - 84f) {
-                assets.fontUpheavalRed.draw(batcher, "<3", centerX + heartX[i], hy);
+                assets.fontDisplay.draw(batcher, "<3", centerX + heartX[i], hy);
             }
         }
-        assets.fontUpheavalRed.getData().setScale(1f);
+        assets.fontDisplay.setColor(Color.WHITE);
+        assets.fontDisplay.getData().setScale(1f);
 
-        drawFitCenteredShadow(assets.fontUpheaval, L10n.t("victory.shoji.dnd1"), centerX + shakeX, tagY + 18f, tagW - 18f, 1.18f, 1f, 1f, 1f, 2f);
-        drawFitCenteredShadow(assets.fontUpheaval, L10n.t("victory.shoji.dnd2"), centerX + shakeX, tagY + 56f, tagW - 18f, 1.18f, 1f, 0.90f, 0.42f, 2f);
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, L10n.t("victory.shoji.dnd1"), centerX + shakeX, tagY + 14f, tagW - 18f, 0.56f, 1f, 1f, 1f, 1f, false);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, L10n.t("victory.shoji.dnd2"), centerX + shakeX, tagY + 54f, tagW - 18f, 0.56f, 1f, 0.90f, 0.42f, 1f, false);
         batcher.end();
 
         int phase = ((int) (runTime * 2.6f)) % 3;
@@ -566,7 +571,7 @@ public class VictoryScreen implements Screen {
 
         int mins = (int) (stats.durationSeconds / 60f);
         int secs = ((int) stats.durationSeconds) % 60;
-        String timeStr = mins + "M " + (secs < 10 ? "0" : "") + secs + "S";
+        String timeStr = mins + "m " + (secs < 10 ? "0" : "") + secs + "s";
         float colW = (cardW - 108f) * 0.5f;
         float col1X = cardX + 38f;
         float col2X = centerX + 26f;
@@ -574,54 +579,48 @@ public class VictoryScreen implements Screen {
 
         batcher.begin();
         batcher.enableBlending();
-        drawFitCenteredShadow(assets.fontUpheaval, L10n.t("victory.sum.title"), centerX, cardY + 20f,
-                cardW - 220f, 1.85f, 1f, 0.90f, 0.38f, 3f);
-        drawFitCenteredShadow(assets.fontUpheaval, L10n.t("victory.sum.sub"), centerX, cardY + 102f,
-                cardW - 60f, 1.24f, 0.92f, 0.95f, 1f, 2f);
+        BitmapFont display = assets.fontDisplay;
+        BitmapFont ui = assets.fontUi;
+        UiText.drawFitCentered(batcher, display, glyphLayout, L10n.t("victory.sum.title"), centerX, cardY + 20f,
+                cardW - 220f, 0.82f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("victory.sum.sub"), centerX, cardY + 102f,
+                cardW - 60f, 0.64f, 0.92f, 0.95f, 1f, 1f, true);
 
         // Left column stats
-        drawStatLine(L10n.t("victory.sum.distance"), stats.distanceKm + " / 9000 KM", col1X, cardY + 168f, colW, 1f, 0.90f, 0.42f);
+        drawStatLine(L10n.t("victory.sum.distance"), stats.distanceKm + " / 9000 km", col1X, cardY + 168f, colW, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B);
         drawStatLine(L10n.t("victory.sum.countries"), stats.countriesCleared + " / 10", col1X, cardY + 236f, colW, 1f, 1f, 1f);
-        drawStatLine(L10n.t("victory.sum.time"), timeStr, col1X, cardY + 304f, colW, 0.68f, 0.92f, 1f);
+        drawStatLine(L10n.t("victory.sum.time"), timeStr, col1X, cardY + 304f, colW, UiText.SKY_R, UiText.SKY_G, UiText.SKY_B);
 
         // Right column stats
-        drawStatLine(L10n.t("victory.sum.foods"), stats.foodsEaten + " (" + L10n.t("victory.sum.veg") + ": " + stats.malusesEaten + ")", col2X, cardY + 168f, colW, 0.56f, 1f, 0.68f);
+        drawStatLine(L10n.t("victory.sum.foods"), stats.foodsEaten + " (" + L10n.t("victory.sum.veg") + ": " + stats.malusesEaten + ")", col2X, cardY + 168f, colW, UiText.MINT_R, UiText.MINT_G, UiText.MINT_B);
         drawStatLine(L10n.t("victory.sum.specials"), String.valueOf(stats.specialsTriggered), col2X, cardY + 236f, colW, 1f, 0.80f, 0.88f);
-        drawStatLine(L10n.t("victory.sum.final_lard"), String.valueOf(stats.finalLard), col2X, cardY + 304f, colW, 1f, 0.90f, 0.42f);
+        drawStatLine(L10n.t("victory.sum.final_lard"), String.valueOf(stats.finalLard), col2X, cardY + 304f, colW, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B);
 
         // Best / New Best banner
         if (stats.isNewHighScore) {
-            drawFitCenteredShadow(assets.fontUpheavalGreen, L10n.tf("victory.sum.new_best_fmt", stats.bestDistanceKm),
-                    centerX, cardY + 408f, cardW - 120f, 1.48f, 0.50f, 1f, 0.66f, 2f);
+            UiText.drawFitCentered(batcher, display, glyphLayout, L10n.tf("victory.sum.new_best_fmt", stats.bestDistanceKm),
+                    centerX, cardY + 404f, cardW - 120f, 0.68f, UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, false);
         } else {
-            drawFitCenteredShadow(assets.fontUpheaval, L10n.tf("victory.sum.best_fmt", stats.bestDistanceKm),
-                    centerX, cardY + 408f, cardW - 120f, 1.42f, 1f, 0.90f, 0.40f, 2f);
+            UiText.drawFitCentered(batcher, display, glyphLayout, L10n.tf("victory.sum.best_fmt", stats.bestDistanceKm),
+                    centerX, cardY + 404f, cardW - 120f, 0.64f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
         }
 
         // Celebratory mini Lorenzo hovering near top-right corner of certificate
         batcher.draw(assets.lorenzoFlyAnim.getKeyFrame(runTime), cardX + cardW - 96f, cardY - 46f + hover, 68f, 88f);
 
         // Action buttons
-        drawFitInRect(assets.fontUpheaval, L10n.t("victory.sum.play_again"), playAgainRect, 1.22f, 1f, 1f, 1f);
+        UiText.drawFitInRect(batcher, ui, glyphLayout, L10n.t("victory.sum.play_again"), playAgainRect, 12f, 0.60f, 1f, 1f, 1f, 1f, false);
         if (isLeaderboardSupported()) {
-            drawFitInRect(assets.fontUpheaval, L10n.t("victory.sum.leaderboards"), leaderboardRect, 1.06f, 1f, 0.90f, 0.42f);
+            UiText.drawFitInRect(batcher, ui, glyphLayout, L10n.t("victory.sum.leaderboards"), leaderboardRect, 12f, 0.54f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
         }
-        drawFitInRect(assets.fontUpheaval, L10n.t("victory.sum.menu"), menuRect, 1.20f, 1f, 1f, 1f);
+        UiText.drawFitInRect(batcher, ui, glyphLayout, L10n.t("victory.sum.menu"), menuRect, 12f, 0.60f, 1f, 1f, 1f, 1f, false);
         restoreFonts();
         batcher.end();
     }
 
     private void drawStatLine(String label, String value, float x, float y, float maxW, float vr, float vg, float vb) {
         String text = label + " " + value;
-        assets.fontUpheaval.getData().setScale(1.22f);
-        glyphLayout.setText(assets.fontUpheaval, text);
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            assets.fontUpheaval.getData().setScale(1.22f * (maxW / glyphLayout.width));
-        }
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.62f);
-        assets.fontUpheaval.draw(batcher, text, x + 2f, y + 2f);
-        assets.fontUpheaval.setColor(vr, vg, vb, 1f);
-        assets.fontUpheaval.draw(batcher, text, x, y);
+        UiText.drawFitLeft(batcher, assets.fontUi, glyphLayout, text, x, y, maxW, 0.62f, vr, vg, vb, 1f, true);
     }
 
     private void drawTopCard(String title, String line1, String line2, float r, float g, float b) {
@@ -641,25 +640,23 @@ public class VictoryScreen implements Screen {
         shapeRenderer.begin(ShapeType.Filled);
         shapeRenderer.setColor(0f, 0f, 0f, 0.45f);
         shapeRenderer.rect(cardX + 4f, cardY + 6f, cardW, cardH);
-        shapeRenderer.setColor(0.05f, 0.07f, 0.14f, 0.90f);
+        shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, UiText.CARD_BG_A);
         shapeRenderer.rect(cardX, cardY, cardW, cardH);
         shapeRenderer.setColor(r, g, b, 0.96f);
-        shapeRenderer.rect(cardX, cardY, cardW, 4f);
+        shapeRenderer.rect(cardX, cardY, cardW, 5f);
         // Live reading progress bar along bottom edge
         shapeRenderer.setColor(0.20f, 0.24f, 0.34f, 0.88f);
-        shapeRenderer.rect(cardX, cardY + cardH - 5f, cardW, 5f);
+        shapeRenderer.rect(cardX, cardY + cardH - 6f, cardW, 6f);
         shapeRenderer.setColor(r, g, b, 0.96f);
-        shapeRenderer.rect(cardX, cardY + cardH - 5f, cardW * progress, 5f);
+        shapeRenderer.rect(cardX, cardY + cardH - 6f, cardW * progress, 6f);
         shapeRenderer.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batcher.begin();
         batcher.enableBlending();
-        drawFitCenteredShadow(assets.fontUpheaval, title, centerX, cardY + 22f, maxTextW, 2.15f, r, g, b, 3f);
-        drawFitCenteredShadow(assets.fontUpheaval, line1, centerX, cardY + 98f, maxTextW, 1.60f, 1f, 1f, 1f, 3f);
-        drawFitCenteredShadow(assets.fontUpheaval, line2, centerX, cardY + 154f, maxTextW, 1.60f, 1f, 0.92f, 0.68f, 3f);
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, title, centerX, cardY + 24f, maxTextW, 0.92f, r, g, b, 1f, false);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, line1, centerX, cardY + 102f, maxTextW, 0.74f, UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 1f, true);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, line2, centerX, cardY + 158f, maxTextW, 0.74f, 1f, 0.92f, 0.72f, 1f, true);
         batcher.end();
     }
 
@@ -670,13 +667,14 @@ public class VictoryScreen implements Screen {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
-        drawPillRect(skipRect, 0.20f, 0.22f, 0.30f, 0.92f, 0.96f, 0.84f, 0.34f);
+        UiText.drawRoundedPill(shapeRenderer, skipRect.x, skipRect.y, skipRect.width, skipRect.height,
+                0.08f, 0.12f, 0.22f, 0.94f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.95f);
 
-        float dotsY = GAME_HEIGHT - 44f;
+        float dotsY = GAME_HEIGHT - 42f;
         float dotSpacing = 28f;
         float dotsStartX = center - ((TOTAL_BEATS - 1) * dotSpacing) * 0.5f;
-        shapeRenderer.setColor(0.05f, 0.07f, 0.14f, 0.76f);
-        shapeRenderer.rect(center - 165f, GAME_HEIGHT - 74f, 330f, 60f);
+        shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, 0.88f);
+        UiText.fillRoundRect(shapeRenderer, center - 175f, GAME_HEIGHT - 84f, 350f, 70f, 12f);
         for (int i = 0; i < TOTAL_BEATS; i++) {
             float dx = dotsStartX + i * dotSpacing;
             if (i == beat) {
@@ -695,11 +693,9 @@ public class VictoryScreen implements Screen {
 
         batcher.begin();
         batcher.enableBlending();
-        drawFitInRect(assets.fontUpheaval, L10n.t("intro.chrome.skip"), skipRect, 0.96f, 1f, 0.90f, 0.40f);
-        drawFitCenteredShadow(assets.fontUpheaval, L10n.t("intro.chrome.advance"), center, GAME_HEIGHT - 68f, 290f, 0.92f,
-                1f, 1f, 1f, 2f);
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
+        UiText.drawFitInRect(batcher, assets.fontUi, glyphLayout, L10n.t("intro.chrome.skip"), skipRect, 10f, 0.50f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, L10n.t("intro.chrome.advance"), center, GAME_HEIGHT - 74f, 320f, 0.50f,
+                UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 1f, false);
         batcher.end();
     }
 

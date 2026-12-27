@@ -27,6 +27,7 @@ import com.vocom.GameWorld.GameWorld.DeathReason;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.L10n;
+import com.vocom.Helpers.UiText;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.CountryConfig.AmbientParticles;
 import com.vocom.Journey.JourneyConfig;
@@ -49,14 +50,20 @@ public class GameRenderer {
 
     private static final float BASE_W = 960f;
     private static final float MAX_W = 2000f;
-    private static final float TB = 1.6f;
     private static final float HS = 1.3f;
     private static final float MENU_BTN_S = 1.45f;
     private static final float PAUSE_SIZE = 82f;
 
-    private static final float HUD_MARGIN_X = 56f;
+    // Option C native scale constants (upheaval.fnt is 2x taller, ui_roboto.fnt is 48px)
+    private static final float DISP_HUD_SCALE = 0.56f;
+    private static final float DISP_LARD_SCALE = 0.78f;
+    private static final float UI_TOAST_SCALE = 0.52f;
+    private static final float UI_BADGE_SCALE = 0.44f;
+    private static final float UI_BTN_SCALE = 0.62f;
+
+    private static final float HUD_MARGIN_X = 40f;
     private static final float HUD_TOP = 30f;
-    private static final float HUD_LEFT = 22f;
+    private static final float HUD_LEFT = 28f;
     private static final float FLAG_W = 72f;
     private static final float FLAG_H = 48f;
     private static final float BANNER_FLAG_Y = 128f;
@@ -66,6 +73,9 @@ public class GameRenderer {
     private float viewLeft = 0f;
     private float safeLeft = 0f;
     private float safeRight = 0f;
+    private int lastInsetVersion = -1;
+    private int lastWidth = 0;
+    private int lastHeight = 0;
     private final int gameHeight;
     private final int midY;
 
@@ -182,9 +192,11 @@ public class GameRenderer {
     private void updateLayout(int width, int height) {
         viewport.update(width, height, false);
         float worldW = viewport.getWorldWidth();
-        float scale = viewport.getScreenWidth() / worldW;
-        safeLeft = scale > 0 ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
-        safeRight = scale > 0 ? Gdx.graphics.getSafeInsetRight() / scale : 0f;
+        safeLeft = UiText.safeInsetLeft(worldW, viewport.getScreenWidth());
+        safeRight = UiText.safeInsetRight(worldW, viewport.getScreenWidth());
+        lastWidth = width;
+        lastHeight = height;
+        lastInsetVersion = UiText.getHardwareInsetVersion();
         gameWidth = Math.round(worldW);
         viewLeft = -safeLeft;
         cam.position.set(viewLeft + worldW / 2f, gameHeight / 2f, 0f);
@@ -196,29 +208,14 @@ public class GameRenderer {
     }
 
     public void restoreFonts() {
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheavalGray.getData().setScale(1f);
-        assets.fontUpheavalRed.getData().setScale(1f);
-        assets.fontUpheavalGreen.getData().setScale(1f);
+        assets.fontDisplay.getData().setScale(1f);
+        assets.fontDisplay.setColor(Color.WHITE);
+        assets.fontUi.getData().setScale(1f);
+        assets.fontUi.setColor(Color.WHITE);
     }
 
     private void drawLabelCentered(BitmapFont font, String text, Button b) {
-        float prevScaleX = font.getData().scaleX;
-        float prevScaleY = font.getData().scaleY;
-        glyphLayout.setText(font, text);
-        float maxW = b.getWidth() - 36f;
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            float shrink = maxW / glyphLayout.width;
-            font.getData().setScale(prevScaleX * shrink, prevScaleY * shrink);
-            glyphLayout.setText(font, text);
-        }
-        float tx = b.getX() + (b.getWidth() - glyphLayout.width) / 2f;
-        float ty = b.getY() + (b.getHeight() - glyphLayout.height) / 2f;
-        font.setColor(0f, 0f, 0f, 0.45f);
-        font.draw(batcher, text, tx + 2f, ty + 2f);
-        font.setColor(1f, 1f, 1f, 1f);
-        font.draw(batcher, text, tx, ty);
-        font.getData().setScale(prevScaleX, prevScaleY);
+        UiText.drawButtonLabel(batcher, assets.fontUi, glyphLayout, text, b, UI_BTN_SCALE);
     }
 
     public Viewport getViewport() {
@@ -231,6 +228,9 @@ public class GameRenderer {
     }
 
     public void render(float delta, float runTime) {
+        if (lastInsetVersion != UiText.getHardwareInsetVersion() && lastWidth > 0 && lastHeight > 0) {
+            resize(lastWidth, lastHeight);
+        }
         Gdx.gl.glClearColor(0, 0, 0, 1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
 
@@ -255,7 +255,8 @@ public class GameRenderer {
         shapeRenderer.end();
 
         if (myWorld.isRunning()) {
-            horizonScrollX += (-scroller.scrollSpeed * currCfg.horizonParallax) * delta;
+            float parallax = lerp(prevCfg.horizonParallax, currCfg.horizonParallax, transT);
+            horizonScrollX += (-scroller.scrollSpeed * parallax) * delta;
             if (horizonScrollX >= BASE_W) {
                 horizonScrollX -= BASE_W;
             }
@@ -282,7 +283,7 @@ public class GameRenderer {
         // 3. Clouds
         batcher.begin();
         batcher.enableBlending();
-        drawPlatforms(currCfg, runTime);
+        drawPlatforms(prevCfg, currCfg, transT, runTime);
         batcher.end();
 
         // 4. Platform overlays (cracks, track dots, bounce chevrons, dashed mirage) & Cloud Cushion glow
@@ -310,38 +311,52 @@ public class GameRenderer {
         if (myWorld.isRunning() || myWorld.isResuming()) {
             drawLorenzo(runTime);
             drawLorenzosMsg();
-            drawEatenFoodToast();
         } else if (myWorld.isReady()) {
             drawLorenzoReady();
         } else if (myWorld.isPaused()) {
             drawLorenzoPaused();
             drawLorenzosMsg();
-            drawEatenFoodToast();
         } else if (myWorld.isGameOver() || myWorld.isHighScore()) {
             drawLorenzoReady();
         }
         batcher.end();
 
-        // 9. Ambient particles (bounded across viewLeft..viewLeft+gameWidth)
+        if (myWorld.isRunning() || myWorld.isResuming() || myWorld.isPaused()) {
+            drawEatenFoodToast();
+        }
+
+        // 9. Ambient particles (bounded across viewLeft..viewLeft+gameWidth, crossfaded across borders)
         if (myWorld.isRunning()) {
             AmbientParticles activeParticles = currCfg.ambientParticles;
             float particleSpeedMult = 1f;
+            boolean specialOverride = false;
             if (myWorld.isSpecialActive()) {
                 SpecialEffectType st = myWorld.getActiveSpecialType();
                 if (st == SpecialEffectType.IRON_STOMACH) {
                     activeParticles = AmbientParticles.SNOW;
                     particleSpeedMult = 1.9f;
+                    specialOverride = true;
                 } else if (st == SpecialEffectType.ZEN_BLOSSOM) {
                     activeParticles = AmbientParticles.SAKURA;
                     particleSpeedMult = 2.0f;
+                    specialOverride = true;
                 }
             }
-            if (activeParticles != AmbientParticles.NONE) {
-                drawAmbientParticles(delta, activeParticles, particleSpeedMult);
+            if (specialOverride) {
+                drawAmbientParticles(delta, activeParticles, particleSpeedMult, 1f);
+            } else {
+                boolean sameMode = prevCfg.ambientParticles == activeParticles;
+                if (prevCfg.ambientParticles != AmbientParticles.NONE && !sameMode && transT < 0.999f) {
+                    drawAmbientParticles(delta, prevCfg.ambientParticles, 1f, 1f - transT);
+                }
+                if (activeParticles != AmbientParticles.NONE) {
+                    float currAlpha = sameMode ? 1f : transT;
+                    drawAmbientParticles(delta, activeParticles, particleSpeedMult, currAlpha);
+                }
             }
         }
 
-        // 10. Border fade + Country Banner (subtle & readable)
+        // 10. Border fade + Country Banner (subtle & readable with dark scrim)
         boolean showBorderFade = myWorld.isRunning() && myWorld.getBorderFadeTimer() > 0f;
         boolean showBanner = (myWorld.isReady()) || (myWorld.isRunning() && myWorld.getBannerTimer() > 0f);
         if (showBorderFade || showBanner) {
@@ -353,6 +368,7 @@ public class GameRenderer {
             }
             if (showBanner) {
                 drawCountryBannerFlag(currCfg);
+                drawCountryBannerScrim(currCfg);
             }
             shapeRenderer.end();
             Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -362,6 +378,12 @@ public class GameRenderer {
         boolean showSpecialHud = (myWorld.isRunning() || myWorld.isResuming()) && myWorld.isSpecialActive();
         drawJourneyProgressBar(currCfg);
         drawDistanceHudBackgroundAndIcon();
+        if (myWorld.isPracticeRun()) {
+            drawPracticeBadgeScrim();
+        }
+        if (myWorld.isReady()) {
+            drawReadyControlsHintScrim();
+        }
         if (myWorld.isRunning()) {
             drawPauseButtonVector();
         }
@@ -438,7 +460,9 @@ public class GameRenderer {
         TextureRegion currHorizon = assets.getHorizonRegion(currCfg.horizonPath);
 
         if (transT < 0.999f && prevHorizon != currHorizon) {
-            batcher.setColor(1f, 1f, 1f, 1f - transT);
+            // Keep outgoing horizon solid until incoming reaches 70% so sky never leaks through
+            float prevAlpha = clamp01(1f - Math.max(0f, (transT - 0.70f) / 0.30f));
+            batcher.setColor(1f, 1f, 1f, prevAlpha);
             drawTiledHorizon(prevHorizon);
             batcher.setColor(1f, 1f, 1f, transT);
             drawTiledHorizon(currHorizon);
@@ -492,14 +516,17 @@ public class GameRenderer {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
-    private void drawAmbientParticles(float delta, AmbientParticles mode, float speedMult) {
+    private void drawAmbientParticles(float delta, AmbientParticles mode, float speedMult, float alphaScale) {
+        if (alphaScale <= 0.01f) {
+            return;
+        }
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
         if (mode == AmbientParticles.SNOW) {
-            shapeRenderer.setColor(1f, 1f, 1f, 0.72f);
+            shapeRenderer.setColor(1f, 1f, 1f, 0.72f * alphaScale);
         } else {
-            shapeRenderer.setColor(1f, 0.76f, 0.86f, 0.82f);
+            shapeRenderer.setColor(1f, 0.76f, 0.86f, 0.82f * alphaScale);
         }
 
         float right = viewLeft + gameWidth;
@@ -730,93 +757,95 @@ public class GameRenderer {
         String line1 = title + "  " + timeStr;
 
         float maxW = barW - 22f;
-        assets.fontUpheaval.getData().setScale(TB * 0.72f);
-        glyphLayout.setText(assets.fontUpheaval, line1);
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            assets.fontUpheaval.getData().setScale(TB * 0.72f * (maxW / glyphLayout.width));
-            glyphLayout.setText(assets.fontUpheaval, line1);
-        }
-        float tx1 = x + (barW - glyphLayout.width) * 0.5f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.70f);
-        assets.fontUpheaval.draw(batcher, line1, tx1 + 2f, y + 10f);
+        float tr = 1f, tg = 1f, tb = 1f;
         if (expiring) {
             float pulse = (float) Math.abs(Math.sin(runTime * 22f));
-            assets.fontUpheaval.setColor(1f, 0.45f + 0.50f * pulse, 0.25f, 1f);
-        } else {
-            assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+            tg = 0.45f + 0.50f * pulse;
+            tb = 0.25f;
         }
-        assets.fontUpheaval.draw(batcher, line1, tx1, y + 8f);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, line1, x + barW * 0.5f, y + 8f, maxW, 0.50f,
+                tr, tg, tb, 1f, false);
 
-        String hint = L10n.specialHint(type);
+        String hint = L10n.specialHintUi(type);
         if (type == SpecialEffectType.SPICY_JETPACK && !myWorld.isSpicyRescueAvailable()) {
             hint = L10n.t("hud.spicy_saver_used");
         }
         if (hint != null && !hint.isEmpty()) {
-            assets.fontUpheaval.getData().setScale(TB * 0.58f);
-            glyphLayout.setText(assets.fontUpheaval, hint);
-            if (glyphLayout.width > maxW && maxW > 1f) {
-                assets.fontUpheaval.getData().setScale(TB * 0.58f * (maxW / glyphLayout.width));
-                glyphLayout.setText(assets.fontUpheaval, hint);
-            }
-            float tx2 = x + (barW - glyphLayout.width) * 0.5f;
-            assets.fontUpheaval.setColor(0f, 0f, 0f, 0.65f);
-            assets.fontUpheaval.draw(batcher, hint, tx2 + 1.5f, y + 36f);
-            assets.fontUpheaval.setColor(1f, 0.94f, 0.45f, 1f);
-            assets.fontUpheaval.draw(batcher, hint, tx2, y + 34f);
+            UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, hint, x + barW * 0.5f, y + 36f, maxW, 0.44f,
+                    UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
         }
+    }
 
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(TB);
+    private void drawReadyControlsHintScrim() {
+        String sub = L10n.t("hud.ready_hint");
+        assets.fontUi.getData().setScale(0.52f);
+        glyphLayout.setText(assets.fontUi, sub);
+        float maxSubW = gameWidth - 96f;
+        float textW = Math.min(glyphLayout.width, maxSubW);
+        assets.fontUi.getData().setScale(1f);
+        float pw = textW + 40f;
+        float ph = 46f;
+        float px = viewLeft + (gameWidth - pw) * 0.5f;
+        float py = midY + 92f;
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        UiText.drawRoundedPill(shapeRenderer, px, py, pw, ph,
+                UiText.PILL_BG_R, UiText.PILL_BG_G, UiText.PILL_BG_B, 0.86f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.82f);
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     private void drawReadyControlsHint() {
         String go = L10n.t("hud.tap_to_fly");
-        assets.fontUpheaval.getData().setScale(TB * 1.15f);
-        glyphLayout.setText(assets.fontUpheaval, go);
-        float gx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
-        float gy = midY + 42f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.55f);
-        assets.fontUpheaval.draw(batcher, go, gx + 2.5f, gy + 2.5f);
-        assets.fontUpheaval.setColor(1f, 0.94f, 0.45f, 1f);
-        assets.fontUpheaval.draw(batcher, go, gx, gy);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, go,
+                viewLeft + gameWidth * 0.5f, midY + 34f, gameWidth - 64f, 0.90f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
 
         String sub = L10n.t("hud.ready_hint");
-        assets.fontUpheaval.getData().setScale(TB * 0.68f);
-        glyphLayout.setText(assets.fontUpheaval, sub);
-        float maxSubW = gameWidth - 64f;
-        if (glyphLayout.width > maxSubW && maxSubW > 1f) {
-            assets.fontUpheaval.getData().setScale(TB * 0.68f * (maxSubW / glyphLayout.width));
-            glyphLayout.setText(assets.fontUpheaval, sub);
-        }
-        float sx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
-        float sy = gy + 48f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.55f);
-        assets.fontUpheaval.draw(batcher, sub, sx + 2f, sy + 2f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 0.95f);
-        assets.fontUpheaval.draw(batcher, sub, sx, sy);
+        UiText.drawFitInRect(batcher, assets.fontUi, glyphLayout, sub,
+                viewLeft + 32f, midY + 92f, gameWidth - 64f, 46f, 20f, 0.52f,
+                UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 1f, false);
+    }
 
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(TB);
+    private float getPracticeBadgeWidth() {
+        String badge = L10n.t("hud.practice");
+        assets.fontUi.getData().setScale(UI_BADGE_SCALE);
+        glyphLayout.setText(assets.fontUi, badge);
+        assets.fontUi.getData().setScale(1f);
+        return Math.max(108f, glyphLayout.width + 26f);
+    }
+
+    private void drawPracticeBadgeScrim() {
+        float bx = HUD_LEFT;
+        float by = HUD_TOP + FLAG_H + 10f;
+        float bw = getPracticeBadgeWidth();
+        float bh = 36f;
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        UiText.drawRoundedPill(shapeRenderer, bx, by, bw, bh,
+                UiText.PILL_BG_R, UiText.PILL_BG_G, UiText.PILL_BG_B, 0.88f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.92f);
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
     private void drawPracticeBadge() {
         String badge = L10n.t("hud.practice");
-        assets.fontUpheaval.getData().setScale(TB * 0.55f);
         float bx = HUD_LEFT;
         float by = HUD_TOP + FLAG_H + 10f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.65f);
-        assets.fontUpheaval.draw(batcher, badge, bx + 1.5f, by + 1.5f);
-        assets.fontUpheaval.setColor(1f, 0.85f, 0.30f, 1f);
-        assets.fontUpheaval.draw(batcher, badge, bx, by);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(TB);
+        UiText.drawFitInRect(batcher, assets.fontUi, glyphLayout, badge,
+                bx, by, getPracticeBadgeWidth(), 36f, 8f, UI_BADGE_SCALE,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
     }
 
     private void drawPauseOverlay() {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
-        shapeRenderer.setColor(0.05f, 0.07f, 0.12f, 0.62f);
+        shapeRenderer.setColor(0.05f, 0.07f, 0.12f, 0.68f);
         shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
         shapeRenderer.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -824,22 +853,16 @@ public class GameRenderer {
         batcher.begin();
         batcher.enableBlending();
         String title = L10n.t("hud.paused");
-        assets.fontUpheaval.getData().setScale(TB * 1.4f);
-        glyphLayout.setText(assets.fontUpheaval, title);
-        float tx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.65f);
-        assets.fontUpheaval.draw(batcher, title, tx + 3f, 128f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.draw(batcher, title, tx, 125f);
-        assets.fontUpheaval.getData().setScale(TB);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, title,
+                viewLeft + gameWidth * 0.5f, 118f, gameWidth - 80f, 1.02f, 1f, 1f, 1f, 1f, false);
 
         resumeButton.draw(batcher);
         restartButton.draw(batcher);
         exitButton.draw(batcher);
 
-        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.resume"), resumeButton);
-        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.restart"), restartButton);
-        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.exit"), exitButton);
+        drawLabelCentered(assets.fontUi, L10n.t("hud.resume"), resumeButton);
+        drawLabelCentered(assets.fontUi, L10n.t("hud.restart"), restartButton);
+        drawLabelCentered(assets.fontUi, L10n.t("hud.exit"), exitButton);
         batcher.end();
     }
 
@@ -847,7 +870,7 @@ public class GameRenderer {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
-        shapeRenderer.setColor(0.05f, 0.07f, 0.12f, 0.42f);
+        shapeRenderer.setColor(0.05f, 0.07f, 0.12f, 0.48f);
         shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
         shapeRenderer.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -855,16 +878,14 @@ public class GameRenderer {
         String digit = String.valueOf(myWorld.getResumeCountdownDigit());
         batcher.begin();
         batcher.enableBlending();
-        assets.fontUpheaval.getData().setScale(TB * 3.0f);
-        glyphLayout.setText(assets.fontUpheaval, digit);
+        assets.fontDisplay.getData().setScale(1.85f);
+        glyphLayout.setText(assets.fontDisplay, digit);
         float tx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
         float ty = (gameHeight - glyphLayout.height) * 0.5f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.65f);
-        assets.fontUpheaval.draw(batcher, digit, tx + 4f, ty + 4f);
-        assets.fontUpheaval.setColor(1f, 0.90f, 0.35f, 1f);
-        assets.fontUpheaval.draw(batcher, digit, tx, ty);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(TB);
+        assets.fontDisplay.setColor(UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f);
+        assets.fontDisplay.draw(batcher, digit, tx, ty);
+        assets.fontDisplay.setColor(1f, 1f, 1f, 1f);
+        assets.fontDisplay.getData().setScale(1f);
         batcher.end();
     }
 
@@ -872,7 +893,7 @@ public class GameRenderer {
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
-        shapeRenderer.setColor(0.05f, 0.07f, 0.12f, 0.68f);
+        shapeRenderer.setColor(0.05f, 0.07f, 0.12f, 0.72f);
         shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
 
         // Compact journey progress bar inside Game Over screen
@@ -899,20 +920,9 @@ public class GameRenderer {
         String cause = myWorld.getDeathReason() == DeathReason.OUT_OF_LARD
                 ? L10n.t("hud.out_of_lard")
                 : L10n.t("hud.fell_from_sky");
-        assets.fontUpheavalRed.getData().setScale(TB * 1.45f);
-        glyphLayout.setText(assets.fontUpheavalRed, cause);
-        float maxCauseW = gameWidth - 64f;
-        if (glyphLayout.width > maxCauseW && maxCauseW > 1f) {
-            assets.fontUpheavalRed.getData().setScale(TB * 1.45f * (maxCauseW / glyphLayout.width));
-            glyphLayout.setText(assets.fontUpheavalRed, cause);
-        }
-        float cx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
-        assets.fontUpheavalRed.setColor(0f, 0f, 0f, 0.65f);
-        assets.fontUpheavalRed.draw(batcher, cause, cx + 3f, 193f);
-        assets.fontUpheavalRed.setColor(1f, 0.42f, 0.36f, 1f);
-        assets.fontUpheavalRed.draw(batcher, cause, cx, 190f);
-        assets.fontUpheavalRed.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheavalRed.getData().setScale(TB);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, cause,
+                viewLeft + gameWidth * 0.5f, 178f, gameWidth - 64f, 0.98f,
+                UiText.CORAL_R, UiText.CORAL_G, UiText.CORAL_B, 1f, false);
 
         drawHiScore(cfg);
 
@@ -920,18 +930,14 @@ public class GameRenderer {
         String rem = myWorld.isPracticeRun()
                 ? L10n.tf("hud.km_rem_practice_fmt", kmLeft)
                 : L10n.tf("hud.km_rem_fmt", kmLeft);
-        assets.fontUpheaval.getData().setScale(TB * 0.68f);
-        glyphLayout.setText(assets.fontUpheaval, rem);
-        float rx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
-        assets.fontUpheaval.setColor(1f, 0.92f, 0.58f, 1f);
-        assets.fontUpheaval.draw(batcher, rem, rx, 358f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(TB);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, rem,
+                viewLeft + gameWidth * 0.5f, 358f, gameWidth - 64f, 0.58f,
+                1f, 0.92f, 0.58f, 1f, true);
 
         againButton.draw(batcher);
         exitButton.draw(batcher);
-        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.try_again"), againButton);
-        drawLabelCentered(assets.fontUpheavalGray, L10n.t("hud.exit"), exitButton);
+        drawLabelCentered(assets.fontUi, L10n.t("hud.try_again"), againButton);
+        drawLabelCentered(assets.fontUi, L10n.t("hud.exit"), exitButton);
         batcher.end();
     }
 
@@ -966,29 +972,19 @@ public class GameRenderer {
         batcher.setColor(Color.WHITE);
 
         String num = String.valueOf(lardLevel);
-        glyphLayout.setText(assets.fontUpheaval, num);
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.6f);
-        assets.fontUpheaval.draw(batcher, num, jx + (jw - glyphLayout.width) / 2f + 2f, HUD_TOP + jh * 0.5f - glyphLayout.height / 2f + 2f);
-        assets.fontUpheaval.setColor(1f, lowLard ? 0.35f : 1f, lowLard ? 0.35f : 1f, 1f);
-        assets.fontUpheaval.draw(batcher, num, jx + (jw - glyphLayout.width) / 2f, HUD_TOP + jh * 0.5f - glyphLayout.height / 2f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+        UiText.drawFitInRect(batcher, assets.fontDisplay, glyphLayout, num,
+                jx, HUD_TOP, jw, jh, 4f, DISP_LARD_SCALE,
+                1f, lowLard ? 0.35f : 1f, lowLard ? 0.35f : 1f, 1f, false);
 
         if (lorenzo.isFreeJumpMode()) {
             String freeText = L10n.t("hud.free");
-            assets.fontUpheavalGreen.getData().setScale(TB * 0.52f);
-            glyphLayout.setText(assets.fontUpheavalGreen, freeText);
-            float fx = jx + (jw - glyphLayout.width) / 2f;
-            float fy = HUD_TOP + jh * 0.72f;
-            assets.fontUpheavalGreen.setColor(0f, 0f, 0f, 0.7f);
-            assets.fontUpheavalGreen.draw(batcher, freeText, fx + 1.5f, fy + 1.5f);
-            assets.fontUpheavalGreen.setColor(0.55f, 1f, 0.62f, 1f);
-            assets.fontUpheavalGreen.draw(batcher, freeText, fx, fy);
-            assets.fontUpheavalGreen.setColor(1f, 1f, 1f, 1f);
-            assets.fontUpheavalGreen.getData().setScale(TB);
+            UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, freeText,
+                    jx + jw * 0.5f, HUD_TOP + jh * 0.72f, jw + 20f, 0.38f,
+                    UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, false);
         }
     }
 
-    private void drawPlatforms(CountryConfig cfg, float runTime) {
+    private void drawPlatforms(CountryConfig prevCfg, CountryConfig currCfg, float transT, float runTime) {
         if (myWorld.isSpecialActive() && myWorld.getActiveSpecialType() == SpecialEffectType.NEON_COMBO) {
             float flip = (float) Math.sin(myWorld.getSpecialTimer() * 8f);
             if (flip >= 0f) {
@@ -999,7 +995,12 @@ public class GameRenderer {
         } else if (myWorld.isSpecialActive() && myWorld.getActiveSpecialType() == SpecialEffectType.CLOUD_CUSHION) {
             cloudTint.set(0.95f, 0.98f, 0.78f, 1f);
         } else {
-            cloudTint.set(cfg.platformTintR, cfg.platformTintG, cfg.platformTintB, 1f);
+            cloudTint.set(
+                    lerp(prevCfg.platformTintR, currCfg.platformTintR, transT),
+                    lerp(prevCfg.platformTintG, currCfg.platformTintG, transT),
+                    lerp(prevCfg.platformTintB, currCfg.platformTintB, transT),
+                    1f
+            );
         }
 
         Cplatform[] platforms = scroller.getPlatforms();
@@ -1165,20 +1166,15 @@ public class GameRenderer {
         // Draw crisp "?" glyphs on intact FAKE mirage clouds
         batcher.begin();
         batcher.enableBlending();
-        assets.fontUpheaval.getData().setScale(TB * 0.65f);
-        assets.fontUpheaval.setColor(1f, 0.90f, 1f, 0.88f);
         for (int i = 0; i < platforms.length; i++) {
             Cplatform p = platforms[i];
             if (p.getType() == PlatformType.FAKE && !p.isDissolved()
                     && p.getX() + p.getWidth() >= viewLeft - 20f && p.getX() <= right + 20f) {
-                glyphLayout.setText(assets.fontUpheaval, "?");
-                float qx = p.getX() + (p.getWidth() - glyphLayout.width) * 0.5f;
-                float qy = p.getY() + (p.getHeight() - glyphLayout.height) * 0.5f;
-                assets.fontUpheaval.draw(batcher, "?", qx, qy);
+                UiText.drawFitInRect(batcher, assets.fontDisplay, glyphLayout, "?",
+                        p.getX(), p.getY(), p.getWidth(), p.getHeight(), 4f, 0.46f,
+                        1f, 0.90f, 1f, 0.92f, false);
             }
         }
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(TB);
         batcher.end();
     }
 
@@ -1244,21 +1240,16 @@ public class GameRenderer {
         String msg = lorenzo.getMsg();
         if (msg != null && !msg.isEmpty()) {
             int length = msg.length();
-            float yOffset = myWorld.getLastEatenTimer() > 0f ? 62f : 30f;
-
+            float yOffset = myWorld.getLastEatenTimer() > 0f ? 68f : 32f;
+            float r = 0.88f, g = 0.90f, b = 0.94f;
             if (lorenzo.getMsgType() == MessageType.POSITIVE) {
-                assets.fontUpheavalGreen.getData().setScale(TB * 1.1f);
-                assets.fontUpheavalGreen.draw(batcher, msg, Math.max(16f, lorenzo.getX() - (5 * length)), lorenzo.getY() - yOffset);
-                assets.fontUpheavalGreen.getData().setScale(TB);
+                r = UiText.MINT_R; g = UiText.MINT_G; b = UiText.MINT_B;
             } else if (lorenzo.getMsgType() == MessageType.NEGATIVE) {
-                assets.fontUpheavalRed.getData().setScale(TB * 1.1f);
-                assets.fontUpheavalRed.draw(batcher, msg, Math.max(16f, lorenzo.getX() - (5 * length)), lorenzo.getY() - yOffset);
-                assets.fontUpheavalRed.getData().setScale(TB);
-            } else if (lorenzo.getMsgType() == MessageType.NEUTRAL) {
-                assets.fontUpheavalGray.getData().setScale(TB * 1.1f);
-                assets.fontUpheavalGray.draw(batcher, msg, Math.max(16f, lorenzo.getX() - (5 * length)), lorenzo.getY() - yOffset);
-                assets.fontUpheavalGray.getData().setScale(TB);
+                r = UiText.CORAL_R; g = UiText.CORAL_G; b = UiText.CORAL_B;
             }
+            UiText.drawFitLeft(batcher, assets.fontDisplay, glyphLayout, msg,
+                    Math.max(16f, lorenzo.getX() - (5 * length)), lorenzo.getY() - yOffset,
+                    220f, 0.58f, r, g, b, 1f, false);
         }
     }
 
@@ -1273,38 +1264,57 @@ public class GameRenderer {
         float alpha = timer < 0.45f ? clamp01(timer / 0.45f) : 1f;
 
         EffectType effect = myWorld.getLastEatenEffectType();
-        BitmapFont font;
-        float scale;
+        float br, bg, bb;
+        float tr, tg, tb;
+        float scale = UI_TOAST_SCALE;
         if (effect == EffectType.SPECIAL) {
-            font = assets.fontUpheavalGreen;
-            scale = 0.96f;
+            br = UiText.GOLD_R; bg = UiText.GOLD_G; bb = UiText.GOLD_B;
+            tr = UiText.GOLD_R; tg = UiText.GOLD_G; tb = UiText.GOLD_B;
+            scale = 0.56f;
         } else if (effect == EffectType.BONUS) {
-            font = assets.fontUpheavalGreen;
-            scale = 0.82f;
+            br = UiText.MINT_R; bg = UiText.MINT_G; bb = UiText.MINT_B;
+            tr = UiText.MINT_R; tg = UiText.MINT_G; tb = UiText.MINT_B;
         } else if (effect == EffectType.MALUS) {
-            font = assets.fontUpheavalRed;
-            scale = 0.82f;
+            br = UiText.CORAL_R; bg = UiText.CORAL_G; bb = UiText.CORAL_B;
+            tr = UiText.CORAL_R; tg = UiText.CORAL_G; tb = UiText.CORAL_B;
         } else {
-            font = assets.fontUpheaval;
-            scale = 0.80f;
+            br = UiText.SKY_R; bg = UiText.SKY_G; bb = UiText.SKY_B;
+            tr = UiText.BODY_R; tg = UiText.BODY_G; tb = UiText.BODY_B;
         }
 
-        font.getData().setScale(TB * scale);
-        glyphLayout.setText(font, text);
+        assets.fontUi.getData().setScale(scale);
+        glyphLayout.setText(assets.fontUi, text);
+        float maxTextW = Math.max(180f, gameWidth - safeLeft - safeRight - 96f);
+        float drawScale = scale;
+        if (glyphLayout.width > maxTextW) {
+            drawScale = scale * (maxTextW / glyphLayout.width);
+            assets.fontUi.getData().setScale(drawScale);
+            glyphLayout.setText(assets.fontUi, text);
+        }
+        float pw = glyphLayout.width + 38f;
+        float ph = 46f;
+        float px = myWorld.getLastEatenX() - pw * 0.5f;
+        float minX = viewLeft + safeLeft + 14f;
+        float maxX = viewLeft + gameWidth - safeRight - pw - 14f;
+        if (px < minX) px = minX;
+        if (px > maxX) px = maxX;
+        float py = Math.max(122f, myWorld.getLastEatenY() - 42f * Interpolation.pow2Out.apply(progress));
+        assets.fontUi.getData().setScale(1f);
 
-        float x = myWorld.getLastEatenX() - glyphLayout.width * 0.5f;
-        float maxX = Math.max(16f, viewLeft + gameWidth - safeRight - glyphLayout.width - 16f);
-        if (x < 16f) x = 16f;
-        if (x > maxX) x = maxX;
-        float y = Math.max(114f, myWorld.getLastEatenY() - 42f * Interpolation.pow2Out.apply(progress));
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapeRenderer.begin(ShapeType.Filled);
+        UiText.drawRoundedPill(shapeRenderer, px, py, pw, ph,
+                UiText.PILL_BG_R, UiText.PILL_BG_G, UiText.PILL_BG_B, 0.88f * alpha,
+                br, bg, bb, 0.94f * alpha);
+        shapeRenderer.end();
+        Gdx.gl.glDisable(GL20.GL_BLEND);
 
-        font.setColor(0f, 0f, 0f, alpha * 0.6f);
-        font.draw(batcher, text, x + 2f, y + 2f);
-        font.setColor(1f, 1f, 1f, alpha);
-        font.draw(batcher, text, x, y);
-
-        font.setColor(1f, 1f, 1f, 1f);
-        font.getData().setScale(TB);
+        batcher.begin();
+        batcher.enableBlending();
+        UiText.drawFitInRect(batcher, assets.fontUi, glyphLayout, text, px, py, pw, ph, 14f, drawScale,
+                tr, tg, tb, alpha, false);
+        batcher.end();
     }
 
     private void drawPauseButtonVector() {
@@ -1339,29 +1349,27 @@ public class GameRenderer {
 
     private float getDistancePillWidth() {
         String kmText = myWorld.getDistanceKm() + " KM";
-        assets.fontUpheaval.getData().setScale(TB * 0.92f);
-        glyphLayout.setText(assets.fontUpheaval, kmText);
-        assets.fontUpheaval.getData().setScale(TB);
-        return glyphLayout.width + 62f;
+        assets.fontDisplay.getData().setScale(DISP_HUD_SCALE);
+        glyphLayout.setText(assets.fontDisplay, kmText);
+        assets.fontDisplay.getData().setScale(1f);
+        return Math.max(150f, glyphLayout.width + 64f);
     }
 
     private void drawDistanceHudBackgroundAndIcon() {
         float jarMidY = HUD_TOP + lardE.getRegionHeight() * HS * 0.5f;
-        float pillH = 50f;
+        float pillH = 52f;
         float pillW = getDistancePillWidth();
         float pillRight = jarX() - 18f;
         float pillX = pillRight - pillW;
         float pillY = jarMidY - pillH * 0.5f;
-        float r = pillH * 0.5f;
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
         shapeRenderer.begin(ShapeType.Filled);
 
-        shapeRenderer.setColor(0.08f, 0.11f, 0.18f, 0.68f);
-        shapeRenderer.rect(pillX + r, pillY, Math.max(0f, pillW - pillH), pillH);
-        shapeRenderer.circle(pillX + r, pillY + r, r, 20);
-        shapeRenderer.circle(pillRight - r, pillY + r, r, 20);
+        UiText.drawRoundedPill(shapeRenderer, pillX, pillY, pillW, pillH,
+                UiText.PILL_BG_R, UiText.PILL_BG_G, UiText.PILL_BG_B, 0.86f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.85f);
 
         float ix = pillX + 26f;
         float iy = jarMidY;
@@ -1378,15 +1386,13 @@ public class GameRenderer {
     private void drawJourneyHud(CountryConfig cfg) {
         String km = myWorld.getDistanceKm() + " KM";
         float jarMidY = HUD_TOP + lardE.getRegionHeight() * HS * 0.5f;
-        assets.fontUpheaval.getData().setScale(TB * 0.92f);
-        glyphLayout.setText(assets.fontUpheaval, km);
+        assets.fontDisplay.getData().setScale(DISP_HUD_SCALE);
+        glyphLayout.setText(assets.fontDisplay, km);
         float x = jarX() - 36f - glyphLayout.width;
         float y = jarMidY - glyphLayout.height / 2f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.6f);
-        assets.fontUpheaval.draw(batcher, km, x + 2f, y + 2f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.draw(batcher, km, x, y);
-        assets.fontUpheaval.getData().setScale(TB);
+        assets.fontDisplay.setColor(1f, 1f, 1f, 1f);
+        assets.fontDisplay.draw(batcher, km, x, y);
+        assets.fontDisplay.getData().setScale(1f);
     }
 
     private void drawJourneyProgressBar(CountryConfig cfg) {
@@ -1426,13 +1432,59 @@ public class GameRenderer {
         if (timer <= 0f) {
             return 0f;
         }
+        float elapsed = GameWorld.BANNER_DURATION - timer;
         float alpha = 1f;
-        if (timer < 0.6f) {
-            alpha = timer / 0.6f;
-        } else if (timer > GameWorld.BANNER_DURATION - 0.35f) {
-            alpha = (GameWorld.BANNER_DURATION - timer) / 0.35f;
+        if (timer < 0.70f) {
+            alpha = smoothstep(timer / 0.70f);
+        } else if (elapsed < 0.50f) {
+            alpha = smoothstep(elapsed / 0.50f);
         }
         return clamp01(alpha);
+    }
+
+    private float getBannerOffsetY() {
+        if (myWorld.isReady()) {
+            return 0f;
+        }
+        float timer = myWorld.getBannerTimer();
+        if (timer <= 0f) {
+            return 0f;
+        }
+        float elapsed = GameWorld.BANNER_DURATION - timer;
+        if (elapsed < 0.50f) {
+            return -18f * (1f - smoothstep(elapsed / 0.50f));
+        }
+        if (timer < 0.70f) {
+            return -10f * (1f - smoothstep(timer / 0.70f));
+        }
+        return 0f;
+    }
+
+    private void drawCountryBannerScrim(CountryConfig cfg) {
+        float alpha = getBannerAlpha();
+        if (alpha <= 0.01f) {
+            return;
+        }
+        float offsetY = getBannerOffsetY();
+        String title = L10n.tf("hud.country_banner_fmt", cfg.index + 1, L10n.countryName(cfg));
+        String sub = L10n.countrySubtitleUi(cfg) + "  •  " + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " km";
+        assets.fontDisplay.getData().setScale(0.62f);
+        glyphLayout.setText(assets.fontDisplay, title);
+        float w1 = glyphLayout.width;
+        assets.fontDisplay.getData().setScale(1f);
+
+        assets.fontUi.getData().setScale(0.54f);
+        glyphLayout.setText(assets.fontUi, sub);
+        float w2 = glyphLayout.width;
+        assets.fontUi.getData().setScale(1f);
+
+        float bw = Math.min(gameWidth - 64f, Math.max(w1, w2) + 60f);
+        float bh = 96f;
+        float bx = viewLeft + (gameWidth - bw) * 0.5f;
+        float by = BANNER_TEXT_Y - 14f + offsetY;
+        UiText.drawRoundedPill(shapeRenderer, bx, by, bw, bh,
+                UiText.PILL_BG_R, UiText.PILL_BG_G, UiText.PILL_BG_B, 0.84f * alpha,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.85f * alpha);
     }
 
     private void drawCountryBanner(CountryConfig cfg) {
@@ -1440,28 +1492,16 @@ public class GameRenderer {
         if (alpha <= 0.01f) {
             return;
         }
+        float offsetY = getBannerOffsetY();
 
         String title = L10n.tf("hud.country_banner_fmt", cfg.index + 1, L10n.countryName(cfg));
-        String sub = L10n.countrySubtitle(cfg) + " (" + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " KM)";
+        String sub = L10n.countrySubtitleUi(cfg) + "  •  " + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " km";
+        float centerX = viewLeft + gameWidth * 0.5f;
 
-        assets.fontUpheaval.getData().setScale(TB * 0.8f);
-        glyphLayout.setText(assets.fontUpheaval, title);
-        float tx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.60f);
-        assets.fontUpheaval.draw(batcher, title, tx + 2f, BANNER_TEXT_Y + 2f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
-        assets.fontUpheaval.draw(batcher, title, tx, BANNER_TEXT_Y);
-
-        assets.fontUpheaval.getData().setScale(TB * 0.6f);
-        glyphLayout.setText(assets.fontUpheaval, sub);
-        float sx = viewLeft + (gameWidth - glyphLayout.width) * 0.5f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, alpha * 0.60f);
-        assets.fontUpheaval.draw(batcher, sub, sx + 2f, BANNER_TEXT_Y + 40f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, alpha);
-        assets.fontUpheaval.draw(batcher, sub, sx, BANNER_TEXT_Y + 38f);
-
-        assets.fontUpheaval.getData().setScale(TB);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, title, centerX, BANNER_TEXT_Y - 2f + offsetY,
+                gameWidth - 96f, 0.62f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, alpha, false);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, sub, centerX, BANNER_TEXT_Y + 38f + offsetY,
+                gameWidth - 96f, 0.54f, UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, alpha, false);
     }
 
     private void drawBorderFadeOverlay(CountryConfig cfg) {
@@ -1470,13 +1510,9 @@ public class GameRenderer {
             return;
         }
         float t = 1f - clamp01(timer / GameWorld.BORDER_FADE_DURATION);
-        // Gentle 0.25 peak wash so platforms stay visible during transitions
-        float alpha = 0.25f * (float) Math.sin(t * Math.PI);
-
-        float rCol = lerp(0.06f, cfg.skyR, 0.30f);
-        float gCol = lerp(0.08f, cfg.skyG, 0.30f);
-        float bCol = lerp(0.14f, cfg.skyB, 0.30f);
-        shapeRenderer.setColor(rCol, gCol, bCol, clamp01(alpha));
+        // Ultra-subtle 0.07 peak sky-tint glow so there is no dark blink at borders
+        float alpha = 0.07f * (float) Math.sin(t * Math.PI);
+        shapeRenderer.setColor(cfg.skyR, cfg.skyG, cfg.skyB, clamp01(alpha));
         shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
     }
 
@@ -1485,17 +1521,18 @@ public class GameRenderer {
         if (alpha <= 0.01f) {
             return;
         }
+        float offsetY = getBannerOffsetY();
         float pop = 1f;
         if (!myWorld.isReady()) {
             float elapsed = GameWorld.BANNER_DURATION - myWorld.getBannerTimer();
-            pop = elapsed < 0.35f
-                    ? 0.90f + 0.10f * Interpolation.pow2Out.apply(elapsed / 0.35f)
+            pop = elapsed < 0.50f
+                    ? 0.92f + 0.08f * smoothstep(elapsed / 0.50f)
                     : 1f;
         }
         float w = 160f * pop;
         float h = 102f * pop;
         float x = viewLeft + (gameWidth - w) * 0.5f;
-        float y = BANNER_FLAG_Y + (102f - h) * 0.5f;
+        float y = BANNER_FLAG_Y + (102f - h) * 0.5f + offsetY;
         CountryFlagRenderer.drawFlag(shapeRenderer, cfg.id, x, y, w, h, alpha);
     }
 
@@ -1503,28 +1540,16 @@ public class GameRenderer {
         String t;
         if (myWorld.isPracticeRun()) {
             int best = prefs.getPracticeBestKm(myWorld.getStartCountryIndex());
-            t = L10n.tf("hud.score_practice_fmt", myWorld.getDistanceKm(), L10n.countryName(cfg), best);
+            t = L10n.tf("hud.score_practice_fmt", myWorld.getDistanceKm(), L10n.countryNameUi(cfg), best);
         } else if (myWorld.isHighScore()) {
-            t = L10n.tf("hud.score_new_record_fmt", prefs.getHighScore(), L10n.countryName(cfg));
+            t = L10n.tf("hud.score_new_record_fmt", prefs.getHighScore(), L10n.countryNameUi(cfg));
         } else {
-            t = L10n.tf("hud.score_normal_fmt", prefs.getLastScore(), L10n.countryName(cfg), prefs.getHighScore());
+            t = L10n.tf("hud.score_normal_fmt", prefs.getLastScore(), L10n.countryNameUi(cfg), prefs.getHighScore());
         }
 
-        float scale = TB * 0.9f;
-        assets.fontUpheaval.getData().setScale(scale);
-        glyphLayout.setText(assets.fontUpheaval, t);
-        float maxW = gameWidth - 64f;
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            scale *= maxW / glyphLayout.width;
-            assets.fontUpheaval.getData().setScale(scale);
-            glyphLayout.setText(assets.fontUpheaval, t);
-        }
-        float x = viewLeft + (gameWidth - glyphLayout.width) / 2f;
-        assets.fontUpheaval.setColor(0f, 0f, 0f, 0.65f);
-        assets.fontUpheaval.draw(batcher, t, x + 2f, 267f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.draw(batcher, t, x, 265f);
-        assets.fontUpheaval.getData().setScale(TB);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, t,
+                viewLeft + gameWidth * 0.5f, 266f, gameWidth - 64f, 0.66f,
+                1f, 1f, 1f, 1f, true);
     }
 
     private void initGameObjects() {
@@ -1571,14 +1596,10 @@ public class GameRenderer {
     }
 
     private void prepareFonts() {
-        assets.fontUpheaval.getData().setScale(TB);
-        assets.fontUpheavalGray.getData().setScale(TB);
-        assets.fontUpheavalRed.getData().setScale(TB);
-        assets.fontUpheavalGreen.getData().setScale(TB);
-        assets.fontUpheavalGray.setColor(1, 1, 1, 1);
-        assets.fontUpheavalGreen.setColor(1, 1, 1, 1);
-        assets.fontUpheavalRed.setColor(1, 1, 1, 1);
-        assets.fontUpheaval.setColor(1, 1, 1, 1);
+        assets.fontDisplay.getData().setScale(1f);
+        assets.fontUi.getData().setScale(1f);
+        assets.fontDisplay.setColor(1f, 1f, 1f, 1f);
+        assets.fontUi.setColor(1f, 1f, 1f, 1f);
     }
 
     private static float lerp(float a, float b, float t) {

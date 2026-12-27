@@ -21,6 +21,7 @@ import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.InputHandler;
 import com.vocom.Helpers.L10n;
+import com.vocom.Helpers.UiText;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.JourneyConfig;
 import com.vocom.Lorenzo.LorenzoGame;
@@ -38,8 +39,8 @@ public class MenuScreen implements Screen {
     private static final float UTIL_BTN_H = 64f;
     private static final float UTIL_GAP_X = 24f;
     private static final float UTIL_GAP_Y = 22f;
-    private static final float HERO_LABEL_SCALE = 1.48f;
-    private static final float UTIL_LABEL_SCALE = 1.24f;
+    private static final float HERO_LABEL_SCALE = 0.78f;
+    private static final float UTIL_LABEL_SCALE = 0.62f;
     private static final int TOTAL_FOOD_COUNT = Food.Kind.values().length - 1; // exclude NOTHING
 
     private SpriteBatch batcher;
@@ -56,6 +57,9 @@ public class MenuScreen implements Screen {
 
     private float safeLeft = 0f;
     private float safeRight = 0f;
+    private int lastInsetVersion = -1;
+    private int lastWidth = 0;
+    private int lastHeight = 0;
     private boolean passportOpen = false;
 
     private Button playButton, practiceButton, almanacButton, exitButton, storyButton, tutorialButton, muteButton, infoButton;
@@ -100,9 +104,11 @@ public class MenuScreen implements Screen {
     private void updateLayout(int width, int height) {
         viewport.update(width, height, true);
         float worldW = viewport.getWorldWidth();
-        float scale = worldW > 0f ? viewport.getScreenWidth() / worldW : 0f;
-        safeLeft = scale > 0f ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
-        safeRight = scale > 0f ? Gdx.graphics.getSafeInsetRight() / scale : 0f;
+        safeLeft = UiText.safeInsetLeft(worldW, viewport.getScreenWidth());
+        safeRight = UiText.safeInsetRight(worldW, viewport.getScreenWidth());
+        lastWidth = width;
+        lastHeight = height;
+        lastInsetVersion = UiText.getHardwareInsetVersion();
         cam.position.set(worldW / 2f, GAME_HEIGHT / 2f, 0f);
         cam.update();
     }
@@ -136,10 +142,10 @@ public class MenuScreen implements Screen {
         exitButton.setBounds(btnX, utilY + 2f * (UTIL_BTN_H + UTIL_GAP_Y), panelW, UTIL_BTN_H);
 
         // Compact collapsible passport button in bottom-left corner
-        passportButton.setBounds(safeLeft + 26f, GAME_HEIGHT - 216f, 148f, 200f);
-        leaderboardButton.setBounds(safeLeft + 188f, GAME_HEIGHT - 102f, 76f, 76f);
-        float langX = isLeaderboardSupported() ? safeLeft + 278f : safeLeft + 188f;
-        languageButton.setBounds(langX, GAME_HEIGHT - 102f, 76f, 76f);
+        passportButton.setBounds(safeLeft + 32f, GAME_HEIGHT - 220f, 148f, 200f);
+        leaderboardButton.setBounds(safeLeft + 194f, GAME_HEIGHT - 106f, 76f, 76f);
+        float langX = isLeaderboardSupported() ? safeLeft + 284f : safeLeft + 194f;
+        languageButton.setBounds(langX, GAME_HEIGHT - 106f, 76f, 76f);
 
         // Full spacious logo filling the left area cleanly
         float leftArea = btnX - safeLeft - 16f;
@@ -210,6 +216,10 @@ public class MenuScreen implements Screen {
 
     @Override
     public void render(float delta) {
+        if (lastInsetVersion != UiText.getHardwareInsetVersion() && lastWidth > 0 && lastHeight > 0) {
+            updateLayout(lastWidth, lastHeight);
+            layoutElements();
+        }
         Gdx.gl.glClearColor(1, 1, 1, 1);
         Gdx.gl.glClear(GL20.GL_COLOR_BUFFER_BIT);
         viewport.apply();
@@ -229,20 +239,16 @@ public class MenuScreen implements Screen {
         infoButton.draw(batcher);
         exitButton.draw(batcher);
 
-        BitmapFont font = assets.fontUpheavalGray;
-        font.getData().setScale(HERO_LABEL_SCALE);
-        drawLabelCentered(font, L10n.t("menu.play"), playButton);
-        drawLabelCentered(font, L10n.t("menu.practice"), practiceButton);
-        drawLabelCentered(font, L10n.t("menu.almanac"), almanacButton);
+        BitmapFont ui = assets.fontUi;
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("menu.play"), playButton, HERO_LABEL_SCALE);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("menu.practice"), practiceButton, HERO_LABEL_SCALE);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("menu.almanac"), almanacButton, HERO_LABEL_SCALE);
 
-        font.getData().setScale(UTIL_LABEL_SCALE);
-        drawLabelCentered(font, L10n.t("menu.story"), storyButton);
-        drawLabelCentered(font, L10n.t("menu.tutorial"), tutorialButton);
-        drawLabelCentered(font, prefs.isSoundEnabled() ? L10n.t("menu.sound_on") : L10n.t("menu.sound_off"), muteButton);
-        drawLabelCentered(font, L10n.t("menu.info"), infoButton);
-        drawLabelCentered(font, L10n.t("menu.exit"), exitButton);
-        font.getData().setScale(1f);
-        font.setColor(1f, 1f, 1f, 1f);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("menu.story"), storyButton, UTIL_LABEL_SCALE);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("menu.tutorial"), tutorialButton, UTIL_LABEL_SCALE);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, prefs.isSoundEnabled() ? L10n.t("menu.sound_on") : L10n.t("menu.sound_off"), muteButton, UTIL_LABEL_SCALE);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("menu.info"), infoButton, UTIL_LABEL_SCALE);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("menu.exit"), exitButton, UTIL_LABEL_SCALE);
         batcher.end();
 
         if (!passportOpen) {
@@ -475,19 +481,16 @@ public class MenuScreen implements Screen {
 
         batcher.begin();
         batcher.enableBlending();
-        BitmapFont pf = assets.fontUpheaval;
+        BitmapFont display = assets.fontDisplay;
+        BitmapFont ui = assets.fontUi;
 
         // Header text
-        drawPassportLine(pf, L10n.t("menu.passport_title"), cardX + 28f, cardY + 22f, 1.55f, cardW - 290f, 1f, 0.90f, 0.42f);
-        pf.getData().setScale(0.95f);
-        String closeHint = L10n.t("menu.tap_to_close");
-        glyphLayout.setText(pf, closeHint);
-        if (glyphLayout.width > 240f) {
-            pf.getData().setScale(0.95f * (240f / glyphLayout.width));
-            glyphLayout.setText(pf, closeHint);
-        }
-        pf.setColor(1f, 0.92f, 0.85f, 0.90f);
-        pf.draw(batcher, closeHint, cardX + cardW - glyphLayout.width - 28f, cardY + 28f);
+        UiText.drawFitLeft(batcher, display, glyphLayout, L10n.t("menu.passport_title"),
+                cardX + 28f, cardY + 18f, cardW - 280f, 0.72f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitRight(batcher, ui, glyphLayout, L10n.t("menu.tap_to_close"),
+                cardX + cardW - 28f, cardY + 26f, 220f, 0.50f,
+                1f, 0.92f, 0.85f, 0.92f, false);
 
         // Passport cover thumbnail on left
         if (assets.passportIcon != null) {
@@ -495,70 +498,35 @@ public class MenuScreen implements Screen {
         }
 
         // Large effortless readable stats on right
-        drawPassportLine(pf, L10n.tf("menu.best_fmt", prefs.getHighScore()), statsX, cardY + 106f, 1.50f, statsW, 1f, 0.90f, 0.36f);
-        drawPassportLine(pf, L10n.tf("menu.reached_fmt", L10n.countryName(furthest), furthest.index + 1), statsX, cardY + 158f, 1.32f, statsW, 1f, 1f, 1f);
-        drawPassportLine(pf, L10n.tf("menu.victories_fmt", prefs.getVictoriesCount()), statsX, cardY + 206f, 1.26f, statsW, 0.48f, 1f, 0.62f);
-        drawPassportLine(pf, L10n.tf("menu.foods_tasted_fmt", prefs.getDiscoveredFoodCount(), TOTAL_FOOD_COUNT), statsX, cardY + 254f, 1.26f, statsW, 0.72f, 0.90f, 1f);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.tf("menu.best_fmt", prefs.getHighScore()),
+                statsX, cardY + 102f, statsW, 0.68f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.tf("menu.reached_fmt", L10n.countryNameUi(furthest), furthest.index + 1),
+                statsX, cardY + 154f, statsW, 0.60f, 1f, 1f, 1f, 1f, true);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.tf("menu.victories_fmt", prefs.getVictoriesCount()),
+                statsX, cardY + 202f, statsW, 0.58f, UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, true);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.tf("menu.foods_tasted_fmt", prefs.getDiscoveredFoodCount(), TOTAL_FOOD_COUNT),
+                statsX, cardY + 250f, statsW, 0.58f, UiText.SKY_R, UiText.SKY_G, UiText.SKY_B, 1f, true);
 
         if (showLb) {
-            pf.getData().setScale(1.08f);
-            String lbLabel = L10n.t("menu.leaderboards");
-            glyphLayout.setText(pf, lbLabel);
-            float lx = passportLeaderboardButton.getX() + (passportLeaderboardButton.getWidth() - glyphLayout.width) * 0.5f;
-            float ly = passportLeaderboardButton.getY() + (passportLeaderboardButton.getHeight() - glyphLayout.height) * 0.5f;
-            pf.setColor(0f, 0f, 0f, 0.55f);
-            pf.draw(batcher, lbLabel, lx + 1.5f, ly + 1.5f);
-            pf.setColor(1f, 0.90f, 0.42f, 1f);
-            pf.draw(batcher, lbLabel, lx, ly);
+            UiText.drawFitInRect(batcher, ui, glyphLayout, L10n.t("menu.leaderboards"),
+                    passportLeaderboardButton.getX(), passportLeaderboardButton.getY(),
+                    passportLeaderboardButton.getWidth(), passportLeaderboardButton.getHeight(),
+                    14f, 0.54f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
         }
 
         // Stamp strip caption + "?" on unreached stamps
-        drawPassportLine(pf, L10n.tf("menu.route_stamps_fmt", furthestIdx + 1), cardX + 32f, cardY + cardH - 104f, 1.05f, cardW - 64f, 1f, 0.88f, 0.42f);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.tf("menu.route_stamps_fmt", furthestIdx + 1),
+                cardX + 32f, cardY + cardH - 106f, cardW - 64f, 0.54f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
         for (int i = 0; i < journey.getCountryCount(); i++) {
             if (i > furthestIdx) {
                 float sx = cardX + 32f + i * (stampW + stampGap);
-                pf.getData().setScale(1.05f);
-                glyphLayout.setText(pf, "?");
-                pf.setColor(0.62f, 0.66f, 0.76f, 1f);
-                pf.draw(batcher, "?", sx + (stampW - glyphLayout.width) * 0.5f, stampY + (stampH - glyphLayout.height) * 0.5f);
+                UiText.drawFitInRect(batcher, ui, glyphLayout, "?", sx, stampY, stampW, stampH,
+                        4f, 0.54f, 0.62f, 0.66f, 0.76f, 1f, false);
             }
         }
 
-        pf.getData().setScale(1f);
-        pf.setColor(Color.WHITE);
         batcher.end();
-    }
-
-    private void drawPassportLine(BitmapFont font, String text, float x, float y, float scale, float maxW,
-                                  float r, float g, float b) {
-        font.getData().setScale(scale);
-        glyphLayout.setText(font, text);
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            font.getData().setScale(scale * (maxW / glyphLayout.width));
-        }
-        font.setColor(0f, 0f, 0f, 0.60f);
-        font.draw(batcher, text, x + 2f, y + 2f);
-        font.setColor(r, g, b, 1f);
-        font.draw(batcher, text, x, y);
-    }
-
-    private void drawLabelCentered(BitmapFont font, String text, Button button) {
-        float prevX = font.getData().scaleX;
-        float prevY = font.getData().scaleY;
-        glyphLayout.setText(font, text);
-        float maxW = button.getWidth() - 28f;
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            float shrink = maxW / glyphLayout.width;
-            font.getData().setScale(prevX * shrink, prevY * shrink);
-            glyphLayout.setText(font, text);
-        }
-        float tx = button.getX() + (button.getWidth() - glyphLayout.width) * 0.5f;
-        float ty = button.getY() + (button.getHeight() - glyphLayout.height) * 0.5f;
-        font.setColor(0f, 0f, 0f, 0.45f);
-        font.draw(batcher, text, tx + 2f, ty + 2f);
-        font.setColor(1f, 1f, 1f, 1f);
-        font.draw(batcher, text, tx, ty);
-        font.getData().setScale(prevX, prevY);
     }
 
     @Override
@@ -570,10 +538,10 @@ public class MenuScreen implements Screen {
     @Override
     public void hide() {
         passportOpen = false;
-        assets.fontUpheavalGray.getData().setScale(1f);
-        assets.fontUpheavalGray.setColor(1f, 1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(1f, 1f, 1f, 1f);
+        assets.fontUi.getData().setScale(1f);
+        assets.fontUi.setColor(1f, 1f, 1f, 1f);
+        assets.fontDisplay.getData().setScale(1f);
+        assets.fontDisplay.setColor(1f, 1f, 1f, 1f);
     }
 
     @Override

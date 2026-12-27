@@ -27,6 +27,7 @@ import com.vocom.GameWorld.CountryFlagRenderer;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.L10n;
+import com.vocom.Helpers.UiText;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.FoodRegistry;
 import com.vocom.Journey.FoodSpec;
@@ -103,6 +104,9 @@ public class AlmanacScreen implements Screen {
     private float runTime = 0f;
     private float safeLeft = 0f;
     private float safeRight = 0f;
+    private int lastInsetVersion = -1;
+    private int lastWidth = 0;
+    private int lastHeight = 0;
     private boolean swipeActive = false;
     private float dragStartX = 0f;
     private final List<FoodSpec> pageItems = new ArrayList<FoodSpec>();
@@ -244,7 +248,7 @@ public class AlmanacScreen implements Screen {
             viewMode = ViewMode.MAP;
             return true;
         }
-        if (wy >= GRID_TOP && wy < 630) {
+        if (wy >= GRID_TOP && wy < 626) {
             swipeActive = true;
             dragStartX = wx;
         }
@@ -305,23 +309,25 @@ public class AlmanacScreen implements Screen {
     }
 
     private float contentLeft() {
-        return safeLeft + 30f;
+        return safeLeft + 36f;
     }
 
     private float contentUsableWidth() {
-        return viewport.getWorldWidth() - safeLeft - safeRight - 60f;
+        return viewport.getWorldWidth() - safeLeft - safeRight - 72f;
     }
 
     private float mapX() {
-        return safeLeft;
+        return 0f;
     }
 
     private float mapW() {
-        return viewport.getWorldWidth() - safeLeft - safeRight;
+        return viewport.getWorldWidth();
     }
 
     private float pinX(int idx) {
-        return mapX() + ROUTE_WAYPOINTS[idx][0] * mapW();
+        float mapSafeX = safeLeft + 24f;
+        float mapSafeW = viewport.getWorldWidth() - safeLeft - safeRight - 48f;
+        return mapSafeX + ROUTE_WAYPOINTS[idx][0] * mapSafeW;
     }
 
     private float pinY(int idx) {
@@ -392,22 +398,24 @@ public class AlmanacScreen implements Screen {
         batcher = new SpriteBatch();
         shapeRenderer = new ShapeRenderer();
 
-        mapBackButton = new Button(0, 0, 140f, 54f, assets.buttonUp, assets.buttonDown);
+        mapBackButton = new Button(0, 0, 176f, 54f, assets.buttonUp, assets.buttonDown);
         viewFoodsButton = new Button(0, 0, 224f, 52f, assets.buttonUp, assets.buttonDown);
-        practiceLaunchButton = new Button(0, 0, 224f, 52f, assets.buttonUp, assets.buttonDown);
+        practiceLaunchButton = new Button(0, 0, 224f, 54f, assets.buttonUp, assets.buttonDown);
 
-        prevButton = new Button(0, 0, 210f, 54f, assets.buttonUp, assets.buttonDown);
-        backToMapButton = new Button(0, 0, 200f, 54f, assets.buttonUp, assets.buttonDown);
-        nextButton = new Button(0, 0, 210f, 54f, assets.buttonUp, assets.buttonDown);
+        prevButton = new Button(0, 0, 190f, 54f, assets.buttonUp, assets.buttonDown);
+        backToMapButton = new Button(0, 0, 176f, 54f, assets.buttonUp, assets.buttonDown);
+        nextButton = new Button(0, 0, 190f, 54f, assets.buttonUp, assets.buttonDown);
         layoutButtons();
     }
 
     private void updateLayout(int width, int height) {
         viewport.update(width, height, true);
         float worldW = viewport.getWorldWidth();
-        float scale = worldW > 0f ? viewport.getScreenWidth() / worldW : 0f;
-        safeLeft = scale > 0f ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
-        safeRight = scale > 0f ? Gdx.graphics.getSafeInsetRight() / scale : 0f;
+        safeLeft = UiText.safeInsetLeft(worldW, viewport.getScreenWidth());
+        safeRight = UiText.safeInsetRight(worldW, viewport.getScreenWidth());
+        lastWidth = width;
+        lastHeight = height;
+        lastInsetVersion = UiText.getHardwareInsetVersion();
         cam.position.set(worldW * 0.5f, GAME_HEIGHT * 0.5f, 0f);
         cam.update();
         layoutButtons();
@@ -420,20 +428,22 @@ public class AlmanacScreen implements Screen {
         float left = contentLeft();
         float right = left + contentUsableWidth();
 
-        // Map view dock buttons
-        mapBackButton.setBounds(left, DOCK_Y + 53f, 136f, 54f);
-        viewFoodsButton.setBounds(right - 224f, DOCK_Y + 22f, 224f, 52f);
-        practiceLaunchButton.setBounds(right - 224f, DOCK_Y + 86f, 224f, 52f);
+        // Map view dock buttons (consistent bottom-left back/up anchor)
+        mapBackButton.setBounds(left, 636f, 176f, 54f);
+        viewFoodsButton.setBounds(right - 224f, 566f, 224f, 52f);
+        practiceLaunchButton.setBounds(right - 224f, 636f, 224f, 54f);
 
-        // Items view bottom bar buttons
-        float by = 640f;
-        prevButton.setBounds(left, by, 210f, 54f);
-        backToMapButton.setBounds((left + right - 200f) * 0.5f, by, 200f, 54f);
-        nextButton.setBounds(right - 210f, by, 210f, 54f);
+        // Items view bottom bar buttons (back/up anchored at identical bottom-left slot; pagination paired right)
+        backToMapButton.setBounds(left, 636f, 176f, 54f);
+        prevButton.setBounds(right - 396f, 636f, 190f, 54f);
+        nextButton.setBounds(right - 190f, 636f, 190f, 54f);
     }
 
     @Override
     public void render(float delta) {
+        if (lastInsetVersion != UiText.getHardwareInsetVersion() && lastWidth > 0 && lastHeight > 0) {
+            updateLayout(lastWidth, lastHeight);
+        }
         runTime += delta;
         if (viewMode == ViewMode.MAP) {
             renderMapView();
@@ -509,6 +519,47 @@ public class AlmanacScreen implements Screen {
             }
         }
 
+        // Precompute dynamic non-overlapping pin pill geometry
+        String[] pinLabels = new String[ROUTE_WAYPOINTS.length];
+        float[] pinPillW = new float[ROUTE_WAYPOINTS.length];
+        float[] pinPillX = new float[ROUTE_WAYPOINTS.length];
+        float[] pinPillY = new float[ROUTE_WAYPOINTS.length];
+        float worldW = viewport.getWorldWidth();
+        BitmapFont ui = assets.fontUi;
+        BitmapFont display = assets.fontDisplay;
+
+        for (int i = 0; i < ROUTE_WAYPOINTS.length; i++) {
+            float px = pinX(i);
+            float py = pinY(i);
+            boolean unlocked = isCountryUnlocked(i, furthest);
+            boolean selected = (i == page);
+            if (unlocked) {
+                CountryConfig cfg = journey.getCountry(i);
+                int tasted = countryFoodTasted[i];
+                int total = Math.max(1, countryFoodTotal[i]);
+                String label = tasted >= total
+                        ? ("• " + L10n.countryPinName(cfg))
+                        : (L10n.countryPinName(cfg) + " " + tasted + "/" + total);
+                pinLabels[i] = label;
+                ui.getData().setScale(0.46f);
+                glyphLayout.setText(ui, label);
+                float pw = Math.max(82f, glyphLayout.width + 22f);
+                float offX = "south_korea".equals(cfg.id) ? -26f : ("greece".equals(cfg.id) ? -14f : 0f);
+                float offY = ("turkey".equals(cfg.id) || "nepal".equals(cfg.id)) ? 6f : 0f;
+                float fh = selected ? 40f : 33f;
+                pinPillW[i] = pw;
+                pinPillX[i] = Math.max(safeLeft + 16f, Math.min(worldW - safeRight - pw - 16f, px + offX - pw * 0.5f));
+                pinPillY[i] = py + fh * 0.5f + 6f + offY;
+            } else {
+                int reqKm = i * JourneyConfig.FLOORS_PER_COUNTRY * JourneyConfig.KM_PER_FLOOR;
+                pinLabels[i] = reqKm + " km";
+                pinPillW[i] = 82f;
+                pinPillX[i] = Math.max(safeLeft + 16f, Math.min(worldW - safeRight - 98f, px - 41f));
+                pinPillY[i] = py + 23f;
+            }
+        }
+        ui.getData().setScale(1f);
+
         // Draw waypoint pins (flags for unlocked, "?" circles for locked)
         for (int i = 0; i < ROUTE_WAYPOINTS.length; i++) {
             float px = pinX(i);
@@ -532,10 +583,11 @@ public class AlmanacScreen implements Screen {
                 shapeRenderer.rect(px - fw * 0.5f - 3f, py - fh * 0.5f - 3f, fw + 6f, fh + 6f);
                 CountryFlagRenderer.drawFlag(shapeRenderer, cfg.id, px - fw * 0.5f, py - fh * 0.5f, fw, fh, 1f);
 
-                // Dark pill behind label below flag
-                float pillW = selected ? 116f : 98f;
-                shapeRenderer.setColor(0.06f, 0.09f, 0.16f, 0.86f);
-                shapeRenderer.rect(px - pillW * 0.5f, py + fh * 0.5f + 4f, pillW, 24f);
+                // Crisp auto-sized dark pill behind label below flag
+                shapeRenderer.setColor(0.05f, 0.08f, 0.14f, 0.90f);
+                shapeRenderer.rect(pinPillX[i], pinPillY[i], pinPillW[i], 28f);
+                shapeRenderer.setColor(selected ? UiText.GOLD_R : 0.45f, selected ? UiText.GOLD_G : 0.55f, selected ? UiText.GOLD_B : 0.68f, 0.90f);
+                shapeRenderer.rect(pinPillX[i], pinPillY[i] + 26f, pinPillW[i], 2f);
             } else {
                 shapeRenderer.setColor(0.06f, 0.09f, 0.16f, 0.88f);
                 shapeRenderer.circle(px, py, selected ? 24f : 20f, 20);
@@ -544,25 +596,25 @@ public class AlmanacScreen implements Screen {
                 shapeRenderer.setColor(0.12f, 0.15f, 0.22f, 0.96f);
                 shapeRenderer.circle(px, py, selected ? 18f : 14f, 18);
 
-                shapeRenderer.setColor(0.06f, 0.09f, 0.16f, 0.82f);
-                shapeRenderer.rect(px - 36f, py + 23f, 72f, 20f);
+                shapeRenderer.setColor(0.05f, 0.08f, 0.14f, 0.86f);
+                shapeRenderer.rect(pinPillX[i], pinPillY[i], pinPillW[i], 26f);
             }
         }
 
         // Top header bar
-        shapeRenderer.setColor(0.06f, 0.09f, 0.16f, 0.82f);
+        shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, 0.92f);
         shapeRenderer.rect(mx, 0f, mw, 64f);
-        shapeRenderer.setColor(1f, 0.85f, 0.30f, 0.88f);
-        shapeRenderer.rect(mx, 62f, mw, 2f);
+        shapeRenderer.setColor(UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.95f);
+        shapeRenderer.rect(mx, 61f, mw, 3f);
 
         // Bottom Itinerary Dock
-        shapeRenderer.setColor(0.06f, 0.09f, 0.16f, 0.92f);
+        shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, 0.94f);
         shapeRenderer.rect(mx, DOCK_Y, mw, DOCK_H + 16f);
-        shapeRenderer.setColor(1f, 0.85f, 0.30f, 0.92f);
+        shapeRenderer.setColor(UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.95f);
         shapeRenderer.rect(mx, DOCK_Y, mw, 4f);
 
         boolean selUnlocked = isCountryUnlocked(page, furthest);
-        float infoX = marginL + 158f;
+        float infoX = marginL + 196f;
         if (selUnlocked) {
             CountryConfig selCfg = journey.getCountry(page);
             shapeRenderer.setColor(0f, 0f, 0f, 0.60f);
@@ -579,7 +631,6 @@ public class AlmanacScreen implements Screen {
         // 3. Animated flying Lorenzo marker at exact furthest progress + labels + dock UI
         batcher.begin();
         batcher.enableBlending();
-        BitmapFont font = assets.fontUpheaval;
 
         // Animated mini flying Lorenzo at exact furthest progress point
         float lx = pinX(furthest);
@@ -607,47 +658,38 @@ public class AlmanacScreen implements Screen {
             boolean selected = (i == page);
 
             if (unlocked) {
-                CountryConfig cfg = journey.getCountry(i);
-                float fh = selected ? 40f : 33f;
                 int tasted = countryFoodTasted[i];
                 int total = Math.max(1, countryFoodTotal[i]);
-                String label = L10n.countryName(cfg) + " " + tasted + "/" + total;
-                if (tasted >= total) {
-                    label = "* " + L10n.countryName(cfg);
-                }
-                drawFitCenteredAt(font, label, px, py + fh * 0.5f + 8f, selected ? 110f : 92f,
-                        selected ? 0.78f : 0.68f, tasted >= total ? 1f : 1f, tasted >= total ? 0.90f : 1f, tasted >= total ? 0.32f : 1f);
+                boolean complete = tasted >= total;
+                UiText.drawFitInRect(batcher, ui, glyphLayout, pinLabels[i],
+                        pinPillX[i], pinPillY[i], pinPillW[i], 26f, 6f, 0.45f,
+                        (selected || complete) ? UiText.GOLD_R : 1f,
+                        (selected || complete) ? UiText.GOLD_G : 1f,
+                        (selected || complete) ? UiText.GOLD_B : 1f, 1f, false);
             } else {
-                drawFitCenteredAt(font, "?", px, py - (selected ? 12f : 10f), 28f, selected ? 1.15f : 0.95f, 0.85f, 0.88f, 0.95f);
-                int reqKm = i * JourneyConfig.FLOORS_PER_COUNTRY * JourneyConfig.KM_PER_FLOOR;
-                drawFitCenteredAt(font, reqKm + " KM", px, py + 26f, 68f, 0.64f, 0.78f, 0.82f, 0.90f);
+                UiText.drawFitCentered(batcher, display, glyphLayout, "?", px, py - (selected ? 12f : 10f), 28f,
+                        selected ? 0.54f : 0.46f, 0.88f, 0.90f, 0.96f, 1f, false);
+                UiText.drawFitInRect(batcher, ui, glyphLayout, pinLabels[i],
+                        pinPillX[i], pinPillY[i], pinPillW[i], 24f, 4f, 0.42f,
+                        0.78f, 0.82f, 0.90f, 1f, false);
             }
         }
 
         // Top header text
         int totalFoods = Kind.values().length - 1;
         String headerRight = L10n.tf("almanac.header_right_fmt", prefs.getDiscoveredFoodCount(), totalFoods, prefs.getHighScore());
-        float rightMaxW = Math.min(440f, usableW * 0.45f);
-        font.getData().setScale(1.12f);
-        glyphLayout.setText(font, headerRight);
-        if (glyphLayout.width > rightMaxW && rightMaxW > 1f) {
-            font.getData().setScale(1.12f * (rightMaxW / glyphLayout.width));
-            glyphLayout.setText(font, headerRight);
-        }
-        float rightX = marginL + usableW - glyphLayout.width;
-        font.setColor(0f, 0f, 0f, 0.6f);
-        font.draw(batcher, headerRight, rightX + 2f, 22f);
-        font.setColor(1f, 0.90f, 0.45f, 1f);
-        font.draw(batcher, headerRight, rightX, 20f);
-
-        drawFitLeft(font, L10n.t("almanac.title"), marginL, 18f, Math.max(200f, rightX - marginL - 20f), 1.42f, 1f, 1f, 1f);
+        float rightMaxW = Math.min(480f, usableW * 0.46f);
+        UiText.drawFitRight(batcher, ui, glyphLayout, headerRight, marginL + usableW, 20f, rightMaxW, 0.58f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitLeft(batcher, display, glyphLayout, L10n.t("almanac.title"),
+                marginL, 14f, Math.max(200f, usableW - rightMaxW - 24f), 0.72f, 1f, 1f, 1f, 1f, false);
 
         // Bottom dock buttons & selected itinerary details
         mapBackButton.draw(batcher);
-        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.back"), mapBackButton);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("almanac.back"), mapBackButton, 0.56f);
 
         CountryConfig selCfg = journey.getCountry(page);
-        float textX = infoX + 108f;
+        float textX = infoX + 106f;
         float textMaxW = selUnlocked
                 ? Math.max(160f, viewFoodsButton.getX() - textX - 20f)
                 : Math.max(200f, (marginL + usableW) - textX - 20f);
@@ -655,28 +697,31 @@ public class AlmanacScreen implements Screen {
         if (selUnlocked) {
             int startKm = (selCfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
             int endKm = selCfg.endFloor * JourneyConfig.KM_PER_FLOOR;
-            drawFitLeft(font, (page + 1) + "/10  " + L10n.countryName(selCfg), textX, DOCK_Y + 26f, textMaxW, 1.38f, 1f, 1f, 1f);
-            drawFitLeft(font, L10n.countrySubtitle(selCfg) + "  |  " + startKm + "-" + endKm + " KM", textX, DOCK_Y + 68f, textMaxW, 1.04f, 1f, 0.90f, 0.42f);
+            UiText.drawFitLeft(batcher, display, glyphLayout, (page + 1) + "/10  " + L10n.countryName(selCfg),
+                    textX, DOCK_Y + 26f, textMaxW, 0.66f, 1f, 1f, 1f, 1f, false);
+            UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.countrySubtitleUi(selCfg) + "  •  " + startKm + "–" + endKm + " km",
+                    textX, DOCK_Y + 74f, textMaxW, 0.56f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
 
             String foodLine = L10n.tf("almanac.foods_fmt", countryFoodTasted[page], countryFoodTotal[page]);
             if (page > 0 && prefs.getPracticeBestKm(page) > 0) {
                 foodLine += L10n.tf("almanac.prac_best_fmt", prefs.getPracticeBestKm(page));
             }
-            drawFitLeft(font, foodLine, textX, DOCK_Y + 104f, textMaxW, 0.98f, 0.78f, 0.92f, 1f);
+            UiText.drawFitLeft(batcher, ui, glyphLayout, foodLine,
+                    textX, DOCK_Y + 112f, textMaxW, 0.52f, UiText.SKY_R, UiText.SKY_G, UiText.SKY_B, 1f, true);
 
             viewFoodsButton.draw(batcher);
             practiceLaunchButton.draw(batcher);
-            drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.view_foods"), viewFoodsButton);
-            drawButtonLabel(assets.fontUpheavalGray, page == 0 ? L10n.t("almanac.play") : L10n.t("almanac.practice"), practiceLaunchButton);
+            UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("almanac.view_foods"), viewFoodsButton, 0.54f);
+            UiText.drawButtonLabel(batcher, ui, glyphLayout, page == 0 ? L10n.t("almanac.play") : L10n.t("almanac.practice"), practiceLaunchButton, 0.54f);
         } else {
-            drawFitCenteredAt(font, "?", infoX + 44f, DOCK_Y + 62f, 44f, 1.65f, 0.85f, 0.88f, 0.95f);
+            UiText.drawFitCentered(batcher, display, glyphLayout, "?", infoX + 44f, DOCK_Y + 60f, 44f, 0.78f, 0.85f, 0.88f, 0.95f, 1f, false);
             int reqKm = (selCfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
-            drawFitLeft(font, L10n.tf("almanac.leg_locked_fmt", page + 1), textX, DOCK_Y + 42f, textMaxW, 1.42f, 1f, 0.46f, 0.42f);
-            drawFitLeft(font, L10n.tf("almanac.reach_unlock", reqKm), textX, DOCK_Y + 88f, textMaxW, 1.12f, 1f, 1f, 1f);
+            UiText.drawFitLeft(batcher, display, glyphLayout, L10n.tf("almanac.leg_locked_fmt", page + 1),
+                    textX, DOCK_Y + 38f, textMaxW, 0.68f, UiText.CORAL_R, UiText.CORAL_G, UiText.CORAL_B, 1f, false);
+            UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.tf("almanac.reach_unlock", reqKm),
+                    textX, DOCK_Y + 90f, textMaxW, 0.58f, 1f, 1f, 1f, 1f, true);
         }
 
-        font.getData().setScale(1f);
-        font.setColor(Color.WHITE);
         batcher.end();
     }
 
@@ -735,10 +780,58 @@ public class AlmanacScreen implements Screen {
         int subPages = getSubPageCount();
         int startIdx = subPage * ITEMS_PER_SUBPAGE;
         int endIdx = Math.min(pageItems.size(), startIdx + ITEMS_PER_SUBPAGE);
+        int visibleCount = Math.max(0, endIdx - startIdx);
         float cellGapX = 18f;
         float cellGapY = 14f;
         float cellW = (usableW - cellGapX) / COLS;
         float cellH = 152f;
+        float cardTextW = Math.max(120f, cellW - 148f);
+
+        BitmapFont display = assets.fontDisplay;
+        BitmapFont ui = assets.fontUi;
+
+        // Precompute exact pill text and tight rounded-rect widths before ShapeRenderer pass
+        String[] badgeTexts = new String[visibleCount];
+        float[] badgePillW = new float[visibleCount];
+        float[] tastedPillW = new float[visibleCount];
+        float[] accentR = new float[visibleCount];
+        float[] accentG = new float[visibleCount];
+        float[] accentB = new float[visibleCount];
+        if (unlocked) {
+            String lardUnit = L10n.t("almanac.lard_unit");
+            String tastedLabel = L10n.t("almanac.tasted");
+            ui.getData().setScale(0.42f);
+            glyphLayout.setText(ui, tastedLabel);
+            float sharedTastedW = Math.max(92f, Math.min(132f, glyphLayout.width + 20f));
+
+            ui.getData().setScale(0.48f);
+            for (int idx = startIdx; idx < endIdx; idx++) {
+                int slot = idx - startIdx;
+                FoodSpec spec = pageItems.get(idx);
+                String cat;
+                if (spec.effectType == EffectType.SPECIAL) {
+                    cat = L10n.t("almanac.special");
+                    accentR[slot] = UiText.GOLD_R; accentG[slot] = UiText.GOLD_G; accentB[slot] = UiText.GOLD_B;
+                } else if (spec.effectType == EffectType.BONUS) {
+                    cat = L10n.t("almanac.bonus");
+                    accentR[slot] = 0.36f; accentG[slot] = 0.96f; accentB[slot] = 0.54f;
+                } else if (spec.effectType == EffectType.NEUTRAL) {
+                    cat = L10n.t("almanac.neutral");
+                    accentR[slot] = 0.58f; accentG[slot] = 0.82f; accentB[slot] = 1f;
+                } else {
+                    cat = L10n.t("almanac.hazard");
+                    accentR[slot] = UiText.CORAL_R; accentG[slot] = UiText.CORAL_G; accentB[slot] = UiText.CORAL_B;
+                }
+                String lardStr = spec.lardEffect > 0 ? ("+" + spec.lardEffect + " " + lardUnit) : (spec.lardEffect + " " + lardUnit);
+                String bText = cat + "  •  " + lardStr;
+                glyphLayout.setText(ui, bText);
+                float measuredW = Math.min(cardTextW - 16f, glyphLayout.width);
+                badgeTexts[slot] = bText;
+                badgePillW[slot] = Math.min(cardTextW + 10f, measuredW + 20f);
+                tastedPillW[slot] = sharedTastedW;
+            }
+            ui.getData().setScale(1f);
+        }
 
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
@@ -769,13 +862,16 @@ public class AlmanacScreen implements Screen {
                 float fx = tx + (tabW - fw) * 0.5f;
                 float fy = TAB_Y + (TAB_H - fh) * 0.5f;
                 CountryFlagRenderer.drawFlag(shapeRenderer, tc.id, fx, fy, fw, fh, 1f);
+                // Tiny dark corner badge for tab number so it pops over red/white flags
+                shapeRenderer.setColor(0.05f, 0.08f, 0.14f, 0.82f);
+                shapeRenderer.rect(tx + 2f, TAB_Y + 2f, 26f, 21f);
             }
         }
 
         if (!unlocked) {
             float lw = Math.min(680f, usableW);
             float lx = marginL + (usableW - lw) * 0.5f;
-            shapeRenderer.setColor(0.10f, 0.13f, 0.20f, 0.92f);
+            shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, 0.94f);
             shapeRenderer.rect(lx, 214f, lw, 260f);
             shapeRenderer.setColor(0.55f, 0.58f, 0.68f, 0.70f);
             shapeRenderer.rect(lx, 214f, lw, 5f);
@@ -789,19 +885,27 @@ public class AlmanacScreen implements Screen {
                 FoodSpec spec = pageItems.get(idx);
                 boolean tasted = prefs.isFoodDiscovered(spec.kind);
 
-                shapeRenderer.setColor(0.08f, 0.11f, 0.18f, tasted ? 0.94f : 0.80f);
+                shapeRenderer.setColor(0f, 0f, 0f, 0.35f);
+                shapeRenderer.rect(cx + 3f, cy + 4f, cellW, cellH);
+                shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, tasted ? 0.94f : 0.84f);
                 shapeRenderer.rect(cx, cy, cellW, cellH);
 
-                if (spec.effectType == EffectType.SPECIAL) {
-                    shapeRenderer.setColor(1f, 0.84f, 0.25f, 0.95f);
-                } else if (spec.effectType == EffectType.BONUS) {
-                    shapeRenderer.setColor(0.32f, 0.90f, 0.48f, 0.95f);
-                } else if (spec.effectType == EffectType.NEUTRAL) {
-                    shapeRenderer.setColor(0.58f, 0.80f, 1f, 0.92f);
-                } else {
-                    shapeRenderer.setColor(0.95f, 0.30f, 0.30f, 0.95f);
+                float ar = accentR[slot];
+                float ag = accentG[slot];
+                float ab = accentB[slot];
+                shapeRenderer.setColor(ar, ag, ab, 0.96f);
+                shapeRenderer.rect(cx, cy, 9f, cellH);
+
+                // Tight rounded semantic category pill flush-aligned with text column (cx + 132f - 10f)
+                shapeRenderer.setColor(ar, ag, ab, 0.18f);
+                UiText.fillRoundRect(shapeRenderer, cx + 122f, cy + 64f, badgePillW[slot], 30f, 6f);
+
+                // Compact green "Tasted" rounded pill top-right
+                if (tasted) {
+                    float tw = tastedPillW[slot];
+                    shapeRenderer.setColor(0.18f, 0.65f, 0.36f, 0.28f);
+                    UiText.fillRoundRect(shapeRenderer, cx + cellW - tw - 14f, cy + 21f, tw, 28f, 6f);
                 }
-                shapeRenderer.rect(cx, cy, 8f, cellH);
             }
         }
 
@@ -811,50 +915,40 @@ public class AlmanacScreen implements Screen {
         batcher.begin();
         batcher.enableBlending();
 
-        BitmapFont font = assets.fontUpheaval;
         int totalFoods = Kind.values().length - 1;
 
         String headerLeft = unlocked
                 ? ((page + 1) + "/10  " + L10n.countryName(cfg) + (subPages > 1 ? L10n.tf("almanac.page_fmt", subPage + 1, subPages) : ""))
                 : L10n.tf("almanac.locked_header_fmt", page + 1);
         String headerRight = L10n.tf("almanac.discovered_fmt", prefs.getDiscoveredFoodCount(), totalFoods);
-        float rightMaxW = Math.min(340f, usableW * 0.38f);
-        font.getData().setScale(1.12f);
-        glyphLayout.setText(font, headerRight);
-        if (glyphLayout.width > rightMaxW && rightMaxW > 1f) {
-            font.getData().setScale(1.12f * (rightMaxW / glyphLayout.width));
-            glyphLayout.setText(font, headerRight);
-        }
-        float rightX = marginL + usableW - glyphLayout.width;
-        font.setColor(0f, 0f, 0f, 0.55f);
-        font.draw(batcher, headerRight, rightX + 2f, 28f);
-        font.setColor(1f, 0.90f, 0.45f, 1f);
-        font.draw(batcher, headerRight, rightX, 26f);
-
-        drawFitLeft(font, headerLeft, marginL, 20f, Math.max(200f, rightX - marginL - 18f), 1.45f,
-                unlocked ? 1f : 0.82f, unlocked ? 1f : 0.85f, unlocked ? 1f : 0.92f);
+        float rightMaxW = Math.min(360f, usableW * 0.38f);
+        UiText.drawFitRight(batcher, ui, glyphLayout, headerRight, marginL + usableW, 20f, rightMaxW, 0.58f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitLeft(batcher, display, glyphLayout, headerLeft, marginL, 14f,
+                Math.max(200f, usableW - rightMaxW - 22f), 0.72f,
+                unlocked ? 1f : 0.82f, unlocked ? 1f : 0.85f, unlocked ? 1f : 0.92f, 1f, false);
 
         for (int i = 0; i < count; i++) {
             float tx = marginL + i * (tabW + TAB_GAP);
             boolean tabUnlocked = isCountryUnlocked(i, furthest);
             if (tabUnlocked) {
-                String num = String.valueOf(i + 1);
-                font.getData().setScale(0.76f);
-                font.setColor(0f, 0f, 0f, 0.78f);
-                font.draw(batcher, num, tx + 6f, TAB_Y + 6f);
-                font.setColor(1f, 0.96f, 0.65f, 1f);
-                font.draw(batcher, num, tx + 5f, TAB_Y + 5f);
+                UiText.drawFitInRect(batcher, ui, glyphLayout, String.valueOf(i + 1),
+                        tx + 2f, TAB_Y + 2f, 26f, 21f, 2f, 0.36f, 1f, 0.95f, 0.60f, 1f, false);
             } else {
-                drawFitCenteredAt(font, "?", tx + tabW * 0.5f, TAB_Y + 12f, tabW - 8f, 1.05f, 0.72f, 0.76f, 0.84f);
+                UiText.drawFitInRect(batcher, display, glyphLayout, "?",
+                        tx, TAB_Y, tabW, TAB_H, 4f, 0.52f, 0.72f, 0.76f, 0.84f, 1f, false);
             }
         }
 
         if (!unlocked) {
             int reqKm = (cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
             float center = marginL + usableW * 0.5f;
-            drawFitCenteredAt(font, L10n.tf("almanac.leg_locked_fmt", page + 1), center, 274f, usableW - 60f, 1.75f, 1f, 0.46f, 0.42f);
-            drawFitCenteredAt(font, L10n.tf("almanac.reach_full_line1", reqKm), center, 348f, usableW - 60f, 1.25f, 1f, 1f, 1f);
-            drawFitCenteredAt(font, L10n.t("almanac.reach_full_line2"), center, 396f, usableW - 60f, 1.15f, 0.82f, 0.88f, 1f);
+            UiText.drawFitCentered(batcher, display, glyphLayout, L10n.tf("almanac.leg_locked_fmt", page + 1),
+                    center, 270f, usableW - 60f, 0.82f, UiText.CORAL_R, UiText.CORAL_G, UiText.CORAL_B, 1f, false);
+            UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.tf("almanac.reach_full_line1", reqKm),
+                    center, 348f, usableW - 60f, 0.64f, 1f, 1f, 1f, 1f, true);
+            UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("almanac.reach_full_line2"),
+                    center, 396f, usableW - 60f, 0.60f, 0.82f, 0.88f, 1f, 1f, true);
         } else {
             for (int idx = startIdx; idx < endIdx; idx++) {
                 int slot = idx - startIdx;
@@ -868,94 +962,69 @@ public class AlmanacScreen implements Screen {
                 TextureRegion reg = assets.getFoodRegion(spec.kind);
                 if (reg != null) {
                     batcher.setColor(1f, 1f, 1f, tasted ? 1f : 0.78f);
-                    batcher.draw(reg, cx + 22f, cy + (cellH - 88f) * 0.5f, 88f, 88f);
+                    batcher.draw(reg, cx + 20f, cy + (cellH - 92f) * 0.5f, 92f, 92f);
                     batcher.setColor(Color.WHITE);
                 }
 
-                float textX = cx + 126f;
-                float textW = Math.max(120f, cellW - 142f);
+                // Unified flush-left 3-row text column
+                float textX = cx + 132f;
+                float tw = tastedPillW[slot];
+                float nameMaxW = tasted ? Math.max(80f, cardTextW - tw - 12f) : cardTextW;
 
-                drawFitLeft(font, L10n.foodName(spec.kind), textX, cy + 20f, textW, 1.48f, 1f, 1f, 1f);
-
-                String lardUnit = L10n.t("almanac.lard_unit");
-                String lardStr = spec.lardEffect > 0 ? ("+" + spec.lardEffect + " " + lardUnit) : (spec.lardEffect + " " + lardUnit);
-                if (spec.effectType == EffectType.SPECIAL) {
-                    drawFitLeft(font, L10n.t("almanac.special") + "  " + lardStr, textX, cy + 64f, textW, 1.22f, 1f, 0.88f, 0.30f);
-                    String specHint = L10n.specialHint(spec.specialEffectType);
-                    if (specHint != null && !specHint.isEmpty()) {
-                        drawFitLeft(font, specHint, textX, cy + 98f, textW, 1.08f, 1f, 0.95f, 0.60f);
-                    }
-                } else if (spec.effectType == EffectType.MALUS) {
-                    drawFitLeft(font, L10n.t("almanac.hazard") + "  " + lardStr, textX, cy + 66f, textW, 1.22f, 1f, 0.45f, 0.42f);
-                } else if (spec.effectType == EffectType.BONUS) {
-                    drawFitLeft(font, L10n.t("almanac.bonus") + "  " + lardStr, textX, cy + 66f, textW, 1.22f, 0.45f, 1f, 0.58f);
-                } else {
-                    drawFitLeft(font, L10n.t("almanac.neutral") + "  " + lardStr, textX, cy + 66f, textW, 1.22f, 0.70f, 0.88f, 1f);
-                }
+                // Row 1: Food name + optional right-aligned "Tasted" pill
+                UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.foodNameUi(spec.kind),
+                        textX, cy + 22f, nameMaxW, 0.74f, 1f, 1f, 1f, 1f, true);
 
                 if (tasted) {
-                    drawFitLeft(font, L10n.t("almanac.tasted"), textX, cy + 123f, textW, 0.95f, 0.48f, 1f, 0.62f);
+                    UiText.drawFitInRect(batcher, ui, glyphLayout, L10n.t("almanac.tasted"),
+                            cx + cellW - tw - 14f, cy + 21f, tw, 28f, 8f, 0.42f,
+                            UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, false);
+                }
+
+                // Row 2: Tight semantic category + lard badge optically centered inside its pill
+                float pillX = textX - 10f;
+                float pillY = cy + 64f;
+                float pillH = 30f;
+                float pillW = badgePillW[slot];
+                if (spec.effectType == EffectType.SPECIAL) {
+                    UiText.drawFitInRect(batcher, ui, glyphLayout, badgeTexts[slot],
+                            pillX, pillY, pillW, pillH, 10f, 0.48f,
+                            UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
+                    String specHint = L10n.specialHintUi(spec.specialEffectType);
+                    if (specHint != null && !specHint.isEmpty()) {
+                        UiText.drawFitLeft(batcher, ui, glyphLayout, specHint,
+                                textX, cy + 110f, cardTextW, 0.50f, 1f, 0.93f, 0.62f, 1f, true);
+                    }
+                } else if (spec.effectType == EffectType.MALUS) {
+                    UiText.drawFitInRect(batcher, ui, glyphLayout, badgeTexts[slot],
+                            pillX, pillY, pillW, pillH, 10f, 0.48f,
+                            UiText.CORAL_R, UiText.CORAL_G, UiText.CORAL_B, 1f, false);
+                    UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("almanac.desc_malus"),
+                            textX, cy + 110f, cardTextW, 0.48f, 0.78f, 0.84f, 0.94f, 1f, false);
+                } else if (spec.effectType == EffectType.BONUS) {
+                    UiText.drawFitInRect(batcher, ui, glyphLayout, badgeTexts[slot],
+                            pillX, pillY, pillW, pillH, 10f, 0.48f,
+                            0.36f, 0.96f, 0.54f, 1f, false);
+                    UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("almanac.desc_bonus"),
+                            textX, cy + 110f, cardTextW, 0.48f, 0.78f, 0.84f, 0.94f, 1f, false);
+                } else {
+                    UiText.drawFitInRect(batcher, ui, glyphLayout, badgeTexts[slot],
+                            pillX, pillY, pillW, pillH, 10f, 0.48f,
+                            0.62f, 0.86f, 1f, 1f, false);
+                    UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("almanac.desc_neutral"),
+                            textX, cy + 110f, cardTextW, 0.48f, 0.78f, 0.84f, 0.94f, 1f, false);
                 }
             }
         }
 
-        prevButton.draw(batcher);
         backToMapButton.draw(batcher);
+        prevButton.draw(batcher);
         nextButton.draw(batcher);
-        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.prev"), prevButton);
-        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.map"), backToMapButton);
-        drawButtonLabel(assets.fontUpheavalGray, L10n.t("almanac.next"), nextButton);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("almanac.map"), backToMapButton, 0.56f);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("almanac.prev"), prevButton, 0.56f);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("almanac.next"), nextButton, 0.56f);
 
-        font.getData().setScale(1f);
-        font.setColor(Color.WHITE);
         batcher.end();
-    }
-
-    private void drawFitLeft(BitmapFont font, String text, float x, float y, float maxW, float scale,
-                             float r, float g, float b) {
-        font.getData().setScale(scale);
-        glyphLayout.setText(font, text);
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            font.getData().setScale(scale * (maxW / glyphLayout.width));
-        }
-        font.setColor(0f, 0f, 0f, 0.55f);
-        font.draw(batcher, text, x + 2f, y + 2f);
-        font.setColor(r, g, b, 1f);
-        font.draw(batcher, text, x, y);
-    }
-
-    private void drawFitCenteredAt(BitmapFont font, String text, float centerX, float y, float maxW,
-                                   float scale, float r, float g, float b) {
-        font.getData().setScale(scale);
-        glyphLayout.setText(font, text);
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            font.getData().setScale(scale * (maxW / glyphLayout.width));
-            glyphLayout.setText(font, text);
-        }
-        float x = centerX - glyphLayout.width * 0.5f;
-        font.setColor(0f, 0f, 0f, 0.55f);
-        font.draw(batcher, text, x + 2f, y + 2f);
-        font.setColor(r, g, b, 1f);
-        font.draw(batcher, text, x, y);
-    }
-
-    private void drawButtonLabel(BitmapFont font, String text, Button button) {
-        float prevX = font.getData().scaleX;
-        float prevY = font.getData().scaleY;
-        font.getData().setScale(1.18f);
-        glyphLayout.setText(font, text);
-        float maxW = button.getWidth() - 20f;
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            font.getData().setScale(1.18f * (maxW / glyphLayout.width));
-            glyphLayout.setText(font, text);
-        }
-        float tx = button.getX() + (button.getWidth() - glyphLayout.width) * 0.5f;
-        float ty = button.getY() + (button.getHeight() - glyphLayout.height) * 0.5f;
-        font.setColor(0f, 0f, 0f, 0.45f);
-        font.draw(batcher, text, tx + 2f, ty + 2f);
-        font.setColor(Color.WHITE);
-        font.draw(batcher, text, tx, ty);
-        font.getData().setScale(prevX, prevY);
     }
 
     @Override
@@ -965,10 +1034,10 @@ public class AlmanacScreen implements Screen {
 
     @Override
     public void hide() {
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
-        assets.fontUpheavalGray.getData().setScale(1f);
-        assets.fontUpheavalGray.setColor(Color.WHITE);
+        assets.fontDisplay.getData().setScale(1f);
+        assets.fontDisplay.setColor(Color.WHITE);
+        assets.fontUi.getData().setScale(1f);
+        assets.fontUi.setColor(Color.WHITE);
     }
 
     @Override

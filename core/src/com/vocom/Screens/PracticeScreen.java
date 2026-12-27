@@ -19,6 +19,7 @@ import com.vocom.GameWorld.CountryFlagRenderer;
 import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.L10n;
+import com.vocom.Helpers.UiText;
 import com.vocom.Journey.CountryConfig;
 import com.vocom.Journey.JourneyConfig;
 import com.vocom.Lorenzo.LorenzoGame;
@@ -52,6 +53,9 @@ public class PracticeScreen implements Screen {
 
     private float safeLeft = 0f;
     private float safeRight = 0f;
+    private int lastInsetVersion = -1;
+    private int lastWidth = 0;
+    private int lastHeight = 0;
 
     public static boolean isCountryUnlocked(int countryIndex, int furthestCountry) {
         return countryIndex >= 0 && countryIndex <= furthestCountry;
@@ -123,9 +127,11 @@ public class PracticeScreen implements Screen {
     private void updateLayout(int width, int height) {
         viewport.update(width, height, true);
         float worldW = viewport.getWorldWidth();
-        float scale = worldW > 0f ? viewport.getScreenWidth() / worldW : 0f;
-        safeLeft = scale > 0f ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
-        safeRight = scale > 0f ? Gdx.graphics.getSafeInsetRight() / scale : 0f;
+        safeLeft = UiText.safeInsetLeft(worldW, viewport.getScreenWidth());
+        safeRight = UiText.safeInsetRight(worldW, viewport.getScreenWidth());
+        lastWidth = width;
+        lastHeight = height;
+        lastInsetVersion = UiText.getHardwareInsetVersion();
         cam.position.set(worldW * 0.5f, GAME_HEIGHT * 0.5f, 0f);
         cam.update();
         layoutButtons();
@@ -179,6 +185,9 @@ public class PracticeScreen implements Screen {
 
     @Override
     public void render(float delta) {
+        if (lastInsetVersion != UiText.getHardwareInsetVersion() && lastWidth > 0 && lastHeight > 0) {
+            updateLayout(lastWidth, lastHeight);
+        }
         float worldW = viewport.getWorldWidth();
         int furthest = prefs.getFurthestCountry();
 
@@ -238,11 +247,13 @@ public class PracticeScreen implements Screen {
         batcher.begin();
         batcher.enableBlending();
 
-        BitmapFont font = assets.fontUpheaval;
+        BitmapFont display = assets.fontDisplay;
+        BitmapFont ui = assets.fontUi;
         float center = safeLeft + (worldW - safeLeft - safeRight) * 0.5f;
-        drawFitCenteredAt(font, L10n.t("practice.title"), center, 34f, worldW - 80f, 1.85f, 1f, 0.92f, 0.45f);
-        drawFitCenteredAt(font, L10n.t("practice.subtitle"),
-                center, 82f, worldW - 80f, 1.05f, 0.85f, 0.92f, 1f);
+        UiText.drawFitCentered(batcher, display, glyphLayout, L10n.t("practice.title"), center, 24f, worldW - 80f, 0.84f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("practice.subtitle"), center, 82f, worldW - 80f, 0.54f,
+                0.85f, 0.92f, 1f, 1f, true);
 
         for (int i = 0; i < journey.getCountryCount(); i++) {
             CountryConfig cfg = journey.getCountry(i);
@@ -254,62 +265,37 @@ public class PracticeScreen implements Screen {
             float cardCenter = cx + cw * 0.5f;
             int startKm = (cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR;
 
-            drawFitCenteredAt(font, (i + 1) + ". " + L10n.countryName(cfg), cardCenter, cy + 122f, cw - 14f, 1.08f,
-                    unlocked ? 1f : 0.55f, unlocked ? 1f : 0.58f, unlocked ? 1f : 0.66f);
+            UiText.drawFitCentered(batcher, ui, glyphLayout, (i + 1) + ". " + L10n.countryNameUi(cfg),
+                    cardCenter, cy + 120f, cw - 16f, 0.58f,
+                    unlocked ? 1f : 0.55f, unlocked ? 1f : 0.58f, unlocked ? 1f : 0.66f, 1f, true);
 
             if (unlocked) {
-                drawFitCenteredAt(font, L10n.tf("practice.start_fmt", startKm), cardCenter, cy + 156f, cw - 14f, 0.90f,
-                        0.78f, 0.90f, 1f);
+                UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.tf("practice.start_fmt", startKm),
+                        cardCenter, cy + 156f, cw - 16f, 0.48f, 0.78f, 0.90f, 1f, 1f, true);
                 if (i == 0) {
-                    drawFitCenteredAt(font, L10n.t("practice.full_run"), cardCenter, cy + 184f, cw - 14f, 0.92f,
-                            0.48f, 1f, 0.62f);
+                    UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("practice.full_run"),
+                            cardCenter, cy + 184f, cw - 16f, 0.50f,
+                            UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, true);
                 } else {
                     int pBest = prefs.getPracticeBestKm(i);
                     String bestLabel = pBest > 0 ? L10n.tf("practice.best_fmt", pBest) : L10n.t("practice.tap_to_play");
-                    drawFitCenteredAt(font, bestLabel, cardCenter, cy + 184f, cw - 14f, 0.88f,
-                            1f, 0.88f, 0.35f);
+                    UiText.drawFitCentered(batcher, ui, glyphLayout, bestLabel,
+                            cardCenter, cy + 184f, cw - 16f, 0.48f,
+                            UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
                 }
             } else {
-                drawFitCenteredAt(font, L10n.t("practice.locked"), cardCenter, cy + 156f, cw - 14f, 0.98f,
-                        0.95f, 0.45f, 0.42f);
-                drawFitCenteredAt(font, L10n.tf("practice.reach_fmt", startKm), cardCenter, cy + 184f, cw - 14f, 0.82f,
-                        0.68f, 0.72f, 0.80f);
+                UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("practice.locked"),
+                        cardCenter, cy + 156f, cw - 16f, 0.52f,
+                        UiText.CORAL_R, UiText.CORAL_G, UiText.CORAL_B, 1f, true);
+                UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.tf("practice.reach_fmt", startKm),
+                        cardCenter, cy + 184f, cw - 16f, 0.46f, 0.68f, 0.72f, 0.80f, 1f, true);
             }
         }
 
         backButton.draw(batcher);
-        drawButtonLabel(assets.fontUpheavalGray, L10n.t("practice.back"), backButton);
+        UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("practice.back"), backButton, 0.60f);
 
-        font.getData().setScale(1f);
-        font.setColor(Color.WHITE);
         batcher.end();
-    }
-
-    private void drawFitCenteredAt(BitmapFont font, String text, float centerX, float y, float maxW,
-                                   float scale, float r, float g, float b) {
-        font.getData().setScale(scale);
-        glyphLayout.setText(font, text);
-        if (glyphLayout.width > maxW && maxW > 1f) {
-            font.getData().setScale(scale * (maxW / glyphLayout.width));
-            glyphLayout.setText(font, text);
-        }
-        float x = centerX - glyphLayout.width * 0.5f;
-        font.setColor(0f, 0f, 0f, 0.55f);
-        font.draw(batcher, text, x + 2f, y + 2f);
-        font.setColor(r, g, b, 1f);
-        font.draw(batcher, text, x, y);
-    }
-
-    private void drawButtonLabel(BitmapFont font, String text, Button button) {
-        font.getData().setScale(1.30f);
-        glyphLayout.setText(font, text);
-        float tx = button.getX() + (button.getWidth() - glyphLayout.width) * 0.5f;
-        float ty = button.getY() + (button.getHeight() - glyphLayout.height) * 0.5f;
-        font.setColor(0f, 0f, 0f, 0.45f);
-        font.draw(batcher, text, tx + 2f, ty + 2f);
-        font.setColor(Color.WHITE);
-        font.draw(batcher, text, tx, ty);
-        font.getData().setScale(1f);
     }
 
     @Override
@@ -319,10 +305,10 @@ public class PracticeScreen implements Screen {
 
     @Override
     public void hide() {
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
-        assets.fontUpheavalGray.getData().setScale(1f);
-        assets.fontUpheavalGray.setColor(Color.WHITE);
+        assets.fontDisplay.getData().setScale(1f);
+        assets.fontDisplay.setColor(Color.WHITE);
+        assets.fontUi.getData().setScale(1f);
+        assets.fontUi.setColor(Color.WHITE);
     }
 
     @Override

@@ -241,8 +241,8 @@ class JourneyConfigTest {
             assertFontSupported(hint, false);
         }
 
-        // Verify all 4 bitmap font .fnt descriptors contain all 30 Czech diacritic char IDs
-        String[] fontNames = { "upheaval", "upheaval2", "upheavalGreen", "upheavalRed" };
+        // Verify both Option C bitmap font .fnt descriptors contain all printable ASCII, 30 Czech diacritics, and –, —, •
+        String[] fontNames = { "upheaval", "ui_roboto" };
         for (String fn : fontNames) {
             Path fntPath = resolveAsset("android/assets/data/" + fn + ".fnt");
             assertTrue(Files.exists(fntPath), "Missing font file: " + fntPath);
@@ -253,10 +253,19 @@ class JourneyConfigTest {
                     ids.add(Integer.parseInt(idStr));
                 }
             }
+            for (int c = 32; c <= 126; c++) {
+                assertTrue(ids.contains(c),
+                        fn + ".fnt missing ASCII char '" + (char) c + "' (id=" + c + ")");
+            }
             for (int i = 0; i < CZECH_CHARS.length(); i++) {
                 char ch = CZECH_CHARS.charAt(i);
                 assertTrue(ids.contains((int) ch),
                         fn + ".fnt missing Czech char '" + ch + "' (id=" + (int) ch + ")");
+            }
+            for (int i = 0; i < EXTRA_CHARS.length(); i++) {
+                char ch = EXTRA_CHARS.charAt(i);
+                assertTrue(ids.contains((int) ch),
+                        fn + ".fnt missing typographic char '" + ch + "' (id=" + (int) ch + ")");
             }
         }
 
@@ -278,6 +287,7 @@ class JourneyConfigTest {
     }
 
     private static final String CZECH_CHARS = "ÁČĎÉĚÍŇÓŘŠŤÚŮÝŽáčďéěíňóřšťúůýž";
+    private static final String EXTRA_CHARS = "–—•";
 
     private Path resolveAsset(String relative) {
         Path direct = Paths.get(relative);
@@ -296,6 +306,7 @@ class JourneyConfigTest {
             char ch = s.charAt(i);
             boolean ok = (ch >= 32 && ch <= 126)
                     || CZECH_CHARS.indexOf(ch) >= 0
+                    || EXTRA_CHARS.indexOf(ch) >= 0
                     || (allowNewline && ch == '\n');
             assertTrue(ok, "Unsupported font char '" + ch + "' (code=" + (int) ch + ") in \"" + s + "\"");
         }

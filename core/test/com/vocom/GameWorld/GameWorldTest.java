@@ -552,6 +552,47 @@ class GameWorldTest {
     }
 
     @Test
+    void runningUpdatesAudioOncePerFrameAndDefersBorderPreload() {
+        world.start();
+        int initialUpdateCalls = audio.updateCalls;
+        world.update(0.10f);
+        assertEquals(initialUpdateCalls + 1, audio.updateCalls,
+                "Expected sound.update once per frame, not per 20ms physics sub-step");
+        assertEquals(0.10f, audio.updatedDeltaSum, 0.001f);
+
+        int preloadBeforeBorder = audio.preloadCalls;
+        world.addFloorsForTest(50);
+        assertEquals(0f, world.getCountryTransitionProgress(), 0.001f);
+        assertEquals(preloadBeforeBorder, audio.preloadCalls,
+                "Expected next-country audio preload to be deferred off the border frame");
+
+        // Advance halfway through transition -> still transitioning, still not preloaded
+        clearAllFoods();
+        world.getLorenzo().setFreeJumpMode(true);
+        for (int i = 0; i < 12; i++) {
+            if (world.getLorenzo().getY() > 300f) {
+                world.getLorenzo().boostUp(-240f);
+            }
+            world.update(0.10f);
+        }
+        assertTrue(world.getCountryTransitionProgress() > 0f && world.getCountryTransitionProgress() < 1f,
+                "Expected smooth partial transition progress, got " + world.getCountryTransitionProgress());
+        assertEquals(preloadBeforeBorder, audio.preloadCalls,
+                "Expected preload to wait until visual transition completes");
+
+        // Advance past COUNTRY_TRANSITION_DURATION -> transition completes and preload runs
+        for (int i = 0; i < 20; i++) {
+            if (world.getLorenzo().getY() > 300f) {
+                world.getLorenzo().boostUp(-240f);
+            }
+            world.update(0.10f);
+        }
+        assertEquals(1f, world.getCountryTransitionProgress(), 0.001f);
+        assertTrue(audio.preloadCalls > preloadBeforeBorder,
+                "Expected deferred preload to run after transition completes");
+    }
+
+    @Test
     void ironmanSubmitsLeaderboardsWhilePracticeDoesNot() {
         RecordingLeaderboardService lb = new RecordingLeaderboardService();
 
@@ -671,6 +712,7 @@ class GameWorldTest {
         String lastCrossfadeMusic = null;
         float lastCrossfadeSeconds = -1f;
         int crossfadeCalls = 0;
+        int preloadCalls = 0;
         int updateCalls = 0;
         float updatedDeltaSum = 0f;
 
@@ -680,7 +722,7 @@ class GameWorldTest {
             lastCrossfadeSeconds = fadeSeconds;
             crossfadeCalls++;
         }
-        @Override public void preloadMusic(String musicPath) {}
+        @Override public void preloadMusic(String musicPath) { preloadCalls++; }
         @Override public void update(float delta) {
             updateCalls++;
             updatedDeltaSum += delta;

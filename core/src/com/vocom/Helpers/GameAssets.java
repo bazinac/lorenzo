@@ -22,7 +22,7 @@ import com.vocom.Journey.FoodRegistry;
 
 public class GameAssets implements Disposable {
 
-    public static final String BUILD_VERSION = "6.0";
+    public static final String BUILD_VERSION = "6.1";
 
     private static final String TEX_VOCOM_LOGO = "data/vocomLogo.png";
     private static final String TEX_BAZINAC_LOGO = "data/bazinacLogo.png";
@@ -77,10 +77,8 @@ public class GameAssets implements Disposable {
     private static final String SFX_LOW_LARD = "data/sfx_low_lard.wav";
     private static final String SFX_OINK = "data/sfx_oink.wav";
 
-    private static final String FNT_UPHEAVAL = "data/upheaval.fnt";
-    private static final String FNT_UPHEAVAL_GRAY = "data/upheaval2.fnt";
-    private static final String FNT_UPHEAVAL_RED = "data/upheavalRed.fnt";
-    private static final String FNT_UPHEAVAL_GREEN = "data/upheavalGreen.fnt";
+    private static final String FNT_DISPLAY = "data/upheaval.fnt";
+    private static final String FNT_UI = "data/ui_roboto.fnt";
 
     private final AssetManager manager = new AssetManager();
     private final Map<Food.Kind, TextureRegion> foodRegions = new EnumMap<Food.Kind, TextureRegion>(Food.Kind.class);
@@ -102,7 +100,7 @@ public class GameAssets implements Disposable {
     public final Sound specialSfx, borderSfx, lowLardSfx, oinkSfx;
     public final Music balticLevity, littleFaith, amanitaMusic, beerMusic;
 
-    public final BitmapFont fontUpheaval, fontUpheavalGray, fontUpheavalRed, fontUpheavalGreen;
+    public final BitmapFont fontDisplay, fontUi;
 
     public GameAssets() {
         loadAll();
@@ -255,14 +253,12 @@ public class GameAssets implements Disposable {
         lowLardSfx = getSoundOrFallback(SFX_LOW_LARD, malus);
         oinkSfx = getSoundOrFallback(SFX_OINK, bonus);
 
-        fontUpheaval = manager.get(FNT_UPHEAVAL, BitmapFont.class);
-        fontUpheavalGray = manager.get(FNT_UPHEAVAL_GRAY, BitmapFont.class);
-        fontUpheavalRed = manager.get(FNT_UPHEAVAL_RED, BitmapFont.class);
-        fontUpheavalGreen = manager.get(FNT_UPHEAVAL_GREEN, BitmapFont.class);
-        fontUpheaval.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
-        fontUpheavalGray.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
-        fontUpheavalRed.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
-        fontUpheavalGreen.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        fontDisplay = manager.get(FNT_DISPLAY, BitmapFont.class);
+        fontUi = manager.get(FNT_UI, BitmapFont.class);
+        fontDisplay.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        fontUi.getRegion().getTexture().setFilter(TextureFilter.Linear, TextureFilter.Linear);
+        fontDisplay.setUseIntegerPositions(false);
+        fontUi.setUseIntegerPositions(false);
     }
 
     private void loadAll() {
@@ -319,10 +315,8 @@ public class GameAssets implements Disposable {
 
         BitmapFontLoader.BitmapFontParameter flippedParam = new BitmapFontLoader.BitmapFontParameter();
         flippedParam.flip = true;
-        manager.load(FNT_UPHEAVAL, BitmapFont.class, flippedParam);
-        manager.load(FNT_UPHEAVAL_GRAY, BitmapFont.class, flippedParam);
-        manager.load(FNT_UPHEAVAL_RED, BitmapFont.class, flippedParam);
-        manager.load(FNT_UPHEAVAL_GREEN, BitmapFont.class, flippedParam);
+        manager.load(FNT_DISPLAY, BitmapFont.class, flippedParam);
+        manager.load(FNT_UI, BitmapFont.class, flippedParam);
 
         manager.finishLoading();
     }
@@ -394,6 +388,16 @@ public class GameAssets implements Disposable {
         }
     }
 
+    public boolean isMusicReady(String musicPath) {
+        if (musicPath == null || musicPath.isEmpty() || Gdx.files == null) {
+            return true;
+        }
+        if (musicCache.containsKey(musicPath) || manager.isLoaded(musicPath, Music.class)) {
+            return true;
+        }
+        return !Gdx.files.internal(musicPath).exists();
+    }
+
     public void preloadMusicAsync(String musicPath) {
         if (musicPath == null || musicPath.isEmpty() || Gdx.files == null) {
             return;
@@ -408,7 +412,7 @@ public class GameAssets implements Disposable {
 
     public void updateAsyncLoading() {
         if (!manager.isFinished()) {
-            manager.update(2);
+            manager.update(1);
         }
     }
 

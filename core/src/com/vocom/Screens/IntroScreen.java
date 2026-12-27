@@ -26,6 +26,7 @@ import com.vocom.Helpers.GameAssets;
 import com.vocom.Helpers.GamePrefs;
 import com.vocom.Helpers.L10n;
 import com.vocom.Helpers.SoundController;
+import com.vocom.Helpers.UiText;
 import com.vocom.Lorenzo.LorenzoGame;
 
 /**
@@ -139,6 +140,9 @@ public class IntroScreen implements Screen {
     private float viewLeft = 0f;
     private float safeLeft = 0f;
     private float safeRight = 0f;
+    private int lastInsetVersion = -1;
+    private int lastWidth = 0;
+    private int lastHeight = 0;
 
     private int beat = BEAT_FARM;
     private float beatTime = 0f;
@@ -312,9 +316,11 @@ public class IntroScreen implements Screen {
     private void updateLayout(int width, int height) {
         viewport.update(width, height, false);
         float worldW = viewport.getWorldWidth();
-        float scale = worldW > 0f ? viewport.getScreenWidth() / worldW : 0f;
-        safeLeft = scale > 0f ? Gdx.graphics.getSafeInsetLeft() / scale : 0f;
-        safeRight = scale > 0f ? Gdx.graphics.getSafeInsetRight() / scale : 0f;
+        safeLeft = UiText.safeInsetLeft(worldW, viewport.getScreenWidth());
+        safeRight = UiText.safeInsetRight(worldW, viewport.getScreenWidth());
+        lastWidth = width;
+        lastHeight = height;
+        lastInsetVersion = UiText.getHardwareInsetVersion();
         viewLeft = (GAME_WIDTH - worldW) * 0.5f;
         cam.position.set(GAME_WIDTH * 0.5f, GAME_HEIGHT * 0.5f, 0f);
         cam.update();
@@ -324,8 +330,8 @@ public class IntroScreen implements Screen {
     private void layoutButtons() {
         float worldW = viewport.getWorldWidth();
         float rightEdge = viewLeft + worldW - safeRight;
-        skipRect.set(rightEdge - 146f, 18f, 124f, 44f);
-        howToRect.set(skipRect.x - 178f, 18f, 166f, 44f);
+        skipRect.set(rightEdge - 158f, 20f, 124f, 44f);
+        howToRect.set(skipRect.x - 178f, 20f, 166f, 44f);
 
         float usableCenter = viewLeft + safeLeft + (worldW - safeLeft - safeRight) * 0.5f;
         replayRect.set(usableCenter - 266f, GAME_HEIGHT - 84f, 232f, 58f);
@@ -333,18 +339,17 @@ public class IntroScreen implements Screen {
     }
 
     private void restoreFonts() {
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
-        assets.fontUpheavalRed.getData().setScale(1f);
-        assets.fontUpheavalRed.setColor(Color.WHITE);
-        assets.fontUpheavalGreen.getData().setScale(1f);
-        assets.fontUpheavalGreen.setColor(Color.WHITE);
-        assets.fontUpheavalGray.getData().setScale(1f);
-        assets.fontUpheavalGray.setColor(Color.WHITE);
+        assets.fontDisplay.getData().setScale(1f);
+        assets.fontDisplay.setColor(Color.WHITE);
+        assets.fontUi.getData().setScale(1f);
+        assets.fontUi.setColor(Color.WHITE);
     }
 
     @Override
     public void render(float delta) {
+        if (lastInsetVersion != UiText.getHardwareInsetVersion() && lastWidth > 0 && lastHeight > 0) {
+            updateLayout(lastWidth, lastHeight);
+        }
         runTime += delta;
         beatTime += delta;
 
@@ -500,14 +505,9 @@ public class IntroScreen implements Screen {
         batcher.draw(frame, lorX, lorY, 60f, 78f, 120f, 156f, 1f, 1f, hopping ? -8f : 0f);
         if (puffAlpha > 0f) {
             String puff = L10n.t("intro.mut.puff");
-            assets.fontUpheavalRed.getData().setScale(1.18f);
-            assets.fontUpheavalRed.setColor(0.88f, 0.16f, 0.22f, puffAlpha);
-            glyphLayout.setText(assets.fontUpheavalRed, puff);
-            assets.fontUpheavalRed.draw(batcher, puff,
-                    lorX + 239f - glyphLayout.width * 0.5f,
-                    lorY + 34f - glyphLayout.height * 0.5f);
-            assets.fontUpheavalRed.setColor(Color.WHITE);
-            assets.fontUpheavalRed.getData().setScale(1f);
+            UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, puff,
+                    lorX + 239f, lorY + 20f, 240f, 0.58f,
+                    UiText.CORAL_R, UiText.CORAL_G, UiText.CORAL_B, puffAlpha, false);
         }
         batcher.end();
 
@@ -722,12 +722,14 @@ public class IntroScreen implements Screen {
 
         batcher.begin();
         batcher.enableBlending();
-        assets.fontUpheaval.getData().setScale(1.0f);
-        drawCentered(assets.fontUpheaval, "CZ", czX + flagW * 0.5f, flagY + flagH + 10f, 1f, 1f, 1f);
-        drawCentered(assets.fontUpheaval, L10n.t("intro.jour.strip"), usableCenter, stripY + 18f, 1f, 0.90f, 0.40f);
-        assets.fontUpheaval.getData().setScale(1.55f);
-        drawCentered(assets.fontUpheaval, L10n.t("intro.jour.mystery"), qX + flagW * 0.5f, flagY + 16f, 1f, 0.88f, 0.36f);
-        assets.fontUpheaval.getData().setScale(1f);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, "CZ",
+                czX + flagW * 0.5f, flagY + flagH + 10f, flagW, 0.52f, 1f, 1f, 1f, 1f, true);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, L10n.t("intro.jour.strip"),
+                usableCenter, stripY + 14f, stripW - 40f, 0.56f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitInRect(batcher, assets.fontDisplay, glyphLayout, L10n.t("intro.jour.mystery"),
+                qX, flagY, flagW, flagH, 6f, 0.78f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
         batcher.end();
 
         drawStoryBanner(L10n.t("intro.jour.title"),
@@ -812,11 +814,13 @@ public class IntroScreen implements Screen {
         batcher.begin();
         batcher.enableBlending();
         batcher.draw(assets.lorenzoFlyAnim.getKeyFrame(runTime), lx, ly, 34f, 44f, 68f, 88f, 1f, 1f, -8f);
-        assets.fontUpheaval.getData().setScale(1.0f);
-        drawCentered(assets.fontUpheaval, "CZ", czX + flagW * 0.5f, flagY + flagH + 10f, 1f, 1f, 1f);
-        drawCentered(assets.fontUpheaval, "JP", jpX + flagW * 0.5f, flagY + flagH + 10f, 1f, 0.82f, 0.90f);
-        drawCentered(assets.fontUpheaval, L10n.t("intro.jour.strip"), usableCenter, stripY + 18f, 1f, 0.90f, 0.40f);
-        assets.fontUpheaval.getData().setScale(1f);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, "CZ",
+                czX + flagW * 0.5f, flagY + flagH + 10f, flagW, 0.52f, 1f, 1f, 1f, 1f, true);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, "JP",
+                jpX + flagW * 0.5f, flagY + flagH + 10f, flagW, 0.52f, 1f, 0.82f, 0.90f, 1f, true);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, L10n.t("intro.jour.strip"),
+                usableCenter, stripY + 14f, stripW - 40f, 0.56f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
         batcher.end();
 
         drawStoryBanner(L10n.t("intro.jp.title"),
@@ -853,26 +857,24 @@ public class IntroScreen implements Screen {
         shapeRenderer.begin(ShapeType.Filled);
         shapeRenderer.setColor(0f, 0f, 0f, 0.45f);
         shapeRenderer.rect(cardX + 4f, cardY + 6f, cardW, cardH);
-        shapeRenderer.setColor(0.05f, 0.07f, 0.14f, 0.90f);
+        shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, UiText.CARD_BG_A);
         shapeRenderer.rect(cardX, cardY, cardW, cardH);
         shapeRenderer.setColor(r, g, b, 0.96f);
-        shapeRenderer.rect(cardX, cardY, cardW, 4f);
+        shapeRenderer.rect(cardX, cardY, cardW, 5f);
         // Live reading progress bar along bottom edge of card
         shapeRenderer.setColor(0.20f, 0.24f, 0.34f, 0.88f);
-        shapeRenderer.rect(cardX, cardY + cardH - 5f, cardW, 5f);
+        shapeRenderer.rect(cardX, cardY + cardH - 6f, cardW, 6f);
         shapeRenderer.setColor(r, g, b, 0.96f);
-        shapeRenderer.rect(cardX, cardY + cardH - 5f, cardW * progress, 5f);
+        shapeRenderer.rect(cardX, cardY + cardH - 6f, cardW * progress, 6f);
         shapeRenderer.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
 
         batcher.begin();
         batcher.enableBlending();
-        drawFitCenteredShadow(assets.fontUpheaval, title, centerX, cardY + 18f, maxTextW, 2.15f, r, g, b, 3f);
-        drawFitCenteredShadow(assets.fontUpheaval, line1, centerX, cardY + 84f, maxTextW, 1.62f, 1f, 1f, 1f, 3f);
-        drawFitCenteredShadow(assets.fontUpheaval, line2, centerX, cardY + 134f, maxTextW, 1.62f, 1f, 1f, 1f, 3f);
-        drawFitCenteredShadow(assets.fontUpheaval, line3, centerX, cardY + 184f, maxTextW, 1.62f, 1f, 0.94f, 0.72f, 3f);
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, title, centerX, cardY + 22f, maxTextW, 0.92f, r, g, b, 1f, false);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, line1, centerX, cardY + 98f, maxTextW, 0.74f, UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 1f, true);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, line2, centerX, cardY + 146f, maxTextW, 0.74f, UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 1f, true);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, line3, centerX, cardY + 194f, maxTextW, 0.74f, 1f, 0.94f, 0.76f, 1f, true);
         batcher.end();
     }
 
@@ -886,15 +888,17 @@ public class IntroScreen implements Screen {
         shapeRenderer.begin(ShapeType.Filled);
 
         // Top-right pills: HOW TO PLAY / TUTORIAL + SKIP >>
-        drawPillRect(howToRect, 0.14f, 0.34f, 0.44f, 0.94f, 0.36f, 0.92f, 0.96f);
-        drawPillRect(skipRect, 0.20f, 0.22f, 0.30f, 0.92f, 0.96f, 0.84f, 0.34f);
+        UiText.drawRoundedPill(shapeRenderer, howToRect.x, howToRect.y, howToRect.width, howToRect.height,
+                0.08f, 0.24f, 0.42f, 0.94f, 0.42f, 0.88f, 1f, 0.95f);
+        UiText.drawRoundedPill(shapeRenderer, skipRect.x, skipRect.y, skipRect.width, skipRect.height,
+                0.08f, 0.12f, 0.22f, 0.94f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.95f);
 
         // Bottom progress bar scrim + dots
-        float dotsY = GAME_HEIGHT - 44f;
+        float dotsY = GAME_HEIGHT - 42f;
         float dotSpacing = 26f;
         float dotsStartX = center - ((visibleDots - 1) * dotSpacing) * 0.5f;
-        shapeRenderer.setColor(0.05f, 0.07f, 0.14f, 0.74f);
-        shapeRenderer.rect(center - 165f, GAME_HEIGHT - 74f, 330f, 60f);
+        shapeRenderer.setColor(UiText.CARD_BG_R, UiText.CARD_BG_G, UiText.CARD_BG_B, 0.88f);
+        UiText.fillRoundRect(shapeRenderer, center - 175f, GAME_HEIGHT - 84f, 350f, 70f, 12f);
         for (int i = 0; i < visibleDots; i++) {
             float dx = dotsStartX + i * dotSpacing;
             if (i == beat) {
@@ -914,12 +918,10 @@ public class IntroScreen implements Screen {
         String topRightLabel = (mode == Mode.STORY_ONLY) ? L10n.t("intro.chrome.tutorial") : L10n.t("intro.chrome.how_to");
         batcher.begin();
         batcher.enableBlending();
-        drawFitInRect(assets.fontUpheaval, topRightLabel, howToRect, 0.94f, 1f, 1f, 1f);
-        drawFitInRect(assets.fontUpheaval, L10n.t("intro.chrome.skip"), skipRect, 0.96f, 1f, 0.90f, 0.40f);
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.chrome.advance"), center, GAME_HEIGHT - 68f, 290f, 0.92f,
-                1f, 1f, 1f);
-        assets.fontUpheaval.getData().setScale(1f);
-        assets.fontUpheaval.setColor(Color.WHITE);
+        UiText.drawFitInRect(batcher, assets.fontUi, glyphLayout, topRightLabel, howToRect, 10f, 0.50f, 1f, 1f, 1f, 1f, false);
+        UiText.drawFitInRect(batcher, assets.fontUi, glyphLayout, L10n.t("intro.chrome.skip"), skipRect, 10f, 0.50f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, L10n.t("intro.chrome.advance"), center, GAME_HEIGHT - 74f, 320f, 0.50f,
+                UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 1f, false);
         batcher.end();
     }
 
@@ -949,55 +951,63 @@ public class IntroScreen implements Screen {
         drawCardFrame(c3x, cardY, cardW, cardH, 0.38f, 0.88f, 0.98f);
 
         // Card 1 mini sky box
-        float animBoxY = cardY + 62f;
-        float animBoxH = 228f;
+        float animBoxY = cardY + 54f;
+        float animBoxH = 186f;
         shapeRenderer.setColor(0.28f, 0.52f, 0.72f, 0.90f);
         shapeRenderer.rect(c1x + 14f, animBoxY, cardW - 28f, animBoxH);
 
         // Card 2 good/bad divider boxes
-        float goodBoxY = cardY + 62f;
-        float goodBoxH = 148f;
+        float goodBoxY = cardY + 54f;
+        float goodBoxH = 156f;
         shapeRenderer.setColor(0.11f, 0.26f, 0.18f, 0.88f);
         shapeRenderer.rect(c2x + 14f, goodBoxY, cardW - 28f, goodBoxH);
         float badBoxY = cardY + 226f;
-        float badBoxH = 148f;
+        float badBoxH = 156f;
         shapeRenderer.setColor(0.29f, 0.12f, 0.14f, 0.88f);
         shapeRenderer.rect(c2x + 14f, badBoxY, cardW - 28f, badBoxH);
 
-        // Card 3 drink spotlight box + 3 mini cloud swatches
+        // Card 3 drink spotlight box + 3 mini cloud swatches + streak bonus callout
         shapeRenderer.setColor(0.26f, 0.21f, 0.10f, 0.88f);
-        shapeRenderer.rect(c3x + 14f, cardY + 62f, cardW - 28f, 134f);
+        shapeRenderer.rect(c3x + 14f, cardY + 54f, cardW - 28f, 132f);
 
-        float swatchX = c3x + 22f;
-        float swatchW = 86f;
+        float swatchX = c3x + 18f;
+        float swatchW = 74f;
         float swatchH = 26f;
+        float row1Y = cardY + 202f;
+        float row2Y = cardY + 264f;
+        float row3Y = cardY + 326f;
+
         // Gold bounce cloud swatch
-        float sw1Y = cardY + 234f;
+        float sw1Y = row1Y + 12f;
         shapeRenderer.setColor(1f, 0.80f, 0.18f, 1f);
         shapeRenderer.rect(swatchX, sw1Y, swatchW, swatchH);
         shapeRenderer.setColor(1f, 0.97f, 0.55f, 1f);
         float scx = swatchX + swatchW * 0.5f;
-        shapeRenderer.rectLine(scx - 12f, sw1Y + 12f, scx, sw1Y + 2f, 3f);
-        shapeRenderer.rectLine(scx, sw1Y + 2f, scx + 12f, sw1Y + 12f, 3f);
+        shapeRenderer.rectLine(scx - 11f, sw1Y + 12f, scx, sw1Y + 2f, 3f);
+        shapeRenderer.rectLine(scx, sw1Y + 2f, scx + 11f, sw1Y + 12f, 3f);
 
         // Cracked storm cloud swatch
-        float sw2Y = cardY + 298f;
+        float sw2Y = row2Y + 12f;
         shapeRenderer.setColor(0.52f, 0.50f, 0.62f, 1f);
         shapeRenderer.rect(swatchX, sw2Y, swatchW, swatchH);
         shapeRenderer.setColor(0.14f, 0.10f, 0.20f, 1f);
-        shapeRenderer.rectLine(swatchX + 20f, sw2Y + 4f, swatchX + 36f, sw2Y + 20f, 2.5f);
-        shapeRenderer.rectLine(swatchX + 36f, sw2Y + 20f, swatchX + 54f, sw2Y + 6f, 2.5f);
-        shapeRenderer.rectLine(swatchX + 54f, sw2Y + 6f, swatchX + 68f, sw2Y + 20f, 2.5f);
+        shapeRenderer.rectLine(swatchX + 16f, sw2Y + 4f, swatchX + 30f, sw2Y + 20f, 2.5f);
+        shapeRenderer.rectLine(swatchX + 30f, sw2Y + 20f, swatchX + 46f, sw2Y + 6f, 2.5f);
+        shapeRenderer.rectLine(swatchX + 46f, sw2Y + 6f, swatchX + 60f, sw2Y + 20f, 2.5f);
 
         // Fake mirage cloud swatch
-        float sw3Y = cardY + 362f;
+        float sw3Y = row3Y + 12f;
         shapeRenderer.setColor(0.76f, 0.62f, 0.98f, 0.48f);
         shapeRenderer.rect(swatchX, sw3Y, swatchW, swatchH);
         shapeRenderer.setColor(0.92f, 0.78f, 1f, 0.92f);
-        for (float dx = 2f; dx + 14f <= swatchW; dx += 20f) {
-            shapeRenderer.rect(swatchX + dx, sw3Y, 13f, 2.5f);
-            shapeRenderer.rect(swatchX + dx, sw3Y + swatchH - 2.5f, 13f, 2.5f);
+        for (float dx = 2f; dx + 13f <= swatchW; dx += 18f) {
+            shapeRenderer.rect(swatchX + dx, sw3Y, 12f, 2.5f);
+            shapeRenderer.rect(swatchX + dx, sw3Y + swatchH - 2.5f, 12f, 2.5f);
         }
+
+        // Streak bonus highlight box
+        shapeRenderer.setColor(0.10f, 0.25f, 0.18f, 0.85f);
+        UiText.fillRoundRect(shapeRenderer, c3x + 14f, cardY + 392f, cardW - 28f, 68f, 8f);
 
         // Bottom CTA buttons
         drawPillRect(replayRect, 0.18f, 0.24f, 0.36f, 0.96f, 0.70f, 0.80f, 0.95f);
@@ -1010,38 +1020,38 @@ public class IntroScreen implements Screen {
         float cycle = runTime % 2.4f;
         float caX = c1x + 28f;
         float cbX = c1x + cardW - 108f;
-        float cloudY = animBoxY + animBoxH - 46f;
+        float cloudY = animBoxY + animBoxH - 42f;
         float lorX;
         float lorY;
         boolean animFlying = false;
         String popText = null;
         boolean popGood = true;
         if (cycle < 0.45f) {
-            lorX = caX + 6f;
-            lorY = cloudY - 76f;
+            lorX = caX + 8f;
+            lorY = cloudY - 70f;
         } else if (cycle < 1.10f) {
             float t = (cycle - 0.45f) / 0.65f;
-            lorX = lerp(caX + 6f, (caX + cbX) * 0.5f - 10f, t);
-            lorY = cloudY - 76f - (float) Math.sin(t * Math.PI * 0.85f) * 68f;
+            lorX = lerp(caX + 8f, (caX + cbX) * 0.5f - 8f, t);
+            lorY = cloudY - 70f - (float) Math.sin(t * Math.PI * 0.85f) * 34f;
             popText = L10n.t("intro.tut.jump");
             popGood = true;
         } else if (cycle < 1.85f) {
             float t = (cycle - 1.10f) / 0.75f;
-            lorX = lerp((caX + cbX) * 0.5f - 10f, cbX + 6f, t);
-            lorY = cloudY - 106f - (float) Math.sin(t * Math.PI) * 32f + t * 30f;
+            lorX = lerp((caX + cbX) * 0.5f - 8f, cbX + 8f, t);
+            lorY = cloudY - 86f - (float) Math.sin(t * Math.PI) * 16f + t * 16f;
             animFlying = true;
             popText = "-3";
             popGood = false;
         } else {
-            lorX = cbX + 6f;
-            lorY = cloudY - 76f;
+            lorX = cbX + 8f;
+            lorY = cloudY - 70f;
         }
 
         // Card 2 animated mini Lard Jar fill
         float jarPulse = 0.55f + 0.35f * (0.5f + 0.5f * (float) Math.sin(runTime * 3.0f));
         int srcH = 120;
         int lvl = Math.max(12, Math.min(srcH, Math.round(jarPulse * srcH)));
-        float jarScale = 0.86f;
+        float jarScale = 0.84f;
         float jw = assets.lardEmpty.getRegionWidth() * jarScale;
         float jh = assets.lardEmpty.getRegionHeight() * jarScale;
         float jx = c2x + cardW - jw - 22f;
@@ -1050,18 +1060,22 @@ public class IntroScreen implements Screen {
         batcher.begin();
         batcher.enableBlending();
 
+        BitmapFont display = assets.fontDisplay;
+        BitmapFont ui = assets.fontUi;
+
         // Header
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.title"), center, 22f, usableW, 1.85f, 1f, 0.90f, 0.38f);
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.subtitle"), center, 72f, usableW, 1.02f,
-                0.84f, 0.92f, 1f);
+        UiText.drawFitCentered(batcher, display, glyphLayout, L10n.t("intro.tut.title"), center, 16f, usableW, 0.86f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.subtitle"), center, 72f, usableW, 0.56f,
+                0.84f, 0.92f, 1f, 1f, true);
 
         // Card Titles
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.c1_title"), c1x + cardW * 0.5f, cardY + 18f, cardW - 22f, 1.18f,
-                1f, 0.88f, 0.36f);
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.c2_title"), c2x + cardW * 0.5f, cardY + 18f, cardW - 22f, 1.18f,
-                0.48f, 1f, 0.62f);
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.c3_title"), c3x + cardW * 0.5f, cardY + 18f, cardW - 22f, 1.18f,
-                0.48f, 0.92f, 1f);
+        UiText.drawFitCentered(batcher, display, glyphLayout, L10n.t("intro.tut.c1_title"), c1x + cardW * 0.5f, cardY + 18f, cardW - 22f, 0.50f,
+                UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
+        UiText.drawFitCentered(batcher, display, glyphLayout, L10n.t("intro.tut.c2_title"), c2x + cardW * 0.5f, cardY + 18f, cardW - 22f, 0.50f,
+                UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, false);
+        UiText.drawFitCentered(batcher, display, glyphLayout, L10n.t("intro.tut.c3_title"), c3x + cardW * 0.5f, cardY + 18f, cardW - 22f, 0.50f,
+                0.48f, 0.92f, 1f, 1f, false);
 
         // Card 1 sprites
         batcher.draw(assets.cplatform, caX, cloudY, 80f, 24f);
@@ -1069,63 +1083,80 @@ public class IntroScreen implements Screen {
         TextureRegion pFrame = animFlying
                 ? assets.lorenzoFlyAnim.getKeyFrame(runTime)
                 : (cycle < 0.45f || cycle >= 1.85f ? assets.lorenzoRunAnim.getKeyFrame(runTime) : assets.lorenzo);
-        batcher.draw(pFrame, lorX, lorY, 62f, 80f);
+        batcher.draw(pFrame, lorX, lorY, 58f, 74f);
         if (popText != null) {
-            BitmapFont pf = popGood ? assets.fontUpheavalGreen : assets.fontUpheavalRed;
-            pf.getData().setScale(1.05f);
-            glyphLayout.setText(pf, popText);
-            pf.draw(batcher, popText, lorX + 31f - glyphLayout.width * 0.5f, lorY - 26f);
-            pf.getData().setScale(1f);
+            float popY = Math.max(animBoxY + 8f, lorY - 24f);
+            UiText.drawFitCentered(batcher, display, glyphLayout, popText, lorX + 29f, popY, 120f, 0.48f,
+                    popGood ? UiText.MINT_R : UiText.CORAL_R,
+                    popGood ? UiText.MINT_G : UiText.CORAL_G,
+                    popGood ? UiText.MINT_B : UiText.CORAL_B, 1f, false);
         }
 
-        // Card 1 text lines
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.c1_l1"), c1x + cardW * 0.5f, cardY + 318f, cardW - 24f, 0.96f, 0.56f, 1f, 0.66f);
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.c1_l2"), c1x + cardW * 0.5f, cardY + 366f, cardW - 24f, 0.92f, 1f, 0.88f, 0.42f);
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.c1_l3"), c1x + cardW * 0.5f, cardY + 414f, cardW - 24f, 0.96f, 1f, 1f, 1f);
+        // Card 1 structured Headline + Explanation rows
+        float c1Center = c1x + cardW * 0.5f;
+        float c1MaxW = cardW - 32f;
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c1_l1"), c1Center, cardY + 260f, c1MaxW, 0.48f, UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c1_l1_sub"), c1Center, cardY + 288f, c1MaxW, 0.42f, 0.863f, 0.902f, 0.961f, 1f, false);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c1_l2"), c1Center, cardY + 328f, c1MaxW, 0.48f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c1_l2_sub"), c1Center, cardY + 356f, c1MaxW, 0.42f, 0.863f, 0.902f, 0.961f, 1f, false);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c1_l3"), c1Center, cardY + 396f, c1MaxW, 0.48f, UiText.SKY_R, UiText.SKY_G, UiText.SKY_B, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c1_l3_sub"), c1Center, cardY + 424f, c1MaxW, 0.42f, 0.863f, 0.902f, 0.961f, 1f, false);
 
         // Card 2 sprites: fat foods + live lard jar
-        float foodSize = Math.min(54f, Math.max(40f, (cardW - jw - 68f) / 3f));
+        float foodSize = Math.min(52f, Math.max(38f, (cardW - jw - 68f) / 3f));
         float foodGap = 6f;
-        float row1Y = goodBoxY + 22f;
-        drawFoodOrNull(Food.Kind.BURGER, c2x + 20f, row1Y, foodSize);
-        drawFoodOrNull(Food.Kind.WURST, c2x + 20f + (foodSize + foodGap), row1Y, foodSize);
-        drawFoodOrNull(Food.Kind.PIZZA, c2x + 20f + 2f * (foodSize + foodGap), row1Y, foodSize);
+        float row1FoodY = goodBoxY + 18f;
+        drawFoodOrNull(Food.Kind.BURGER, c2x + 20f, row1FoodY, foodSize);
+        drawFoodOrNull(Food.Kind.WURST, c2x + 20f + (foodSize + foodGap), row1FoodY, foodSize);
+        drawFoodOrNull(Food.Kind.PIZZA, c2x + 20f + 2f * (foodSize + foodGap), row1FoodY, foodSize);
         batcher.draw(assets.lardEmpty, jx, jy, jw, jh);
         lardFill.setTexture(assets.lardFull.getTexture());
         lardFill.setRegion(74, srcH - lvl, 74, lvl);
         lardFill.flip(false, true);
         batcher.draw(lardFill, jx, jy + jh - lvl * jarScale, jw, lvl * jarScale);
-        drawFitLeft(assets.fontUpheavalGreen, L10n.t("intro.tut.c2_good"), c2x + 24f, goodBoxY + 98f, cardW - jw - 50f, 1.0f, 0.52f, 1f, 0.64f);
+        float c2GoodMaxW = cardW - jw - 48f;
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c2_good"), c2x + 24f, goodBoxY + 88f, c2GoodMaxW, 0.48f, UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, true);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c2_good_sub"), c2x + 24f, goodBoxY + 116f, c2GoodMaxW, 0.42f, 0.863f, 0.902f, 0.961f, 1f, false);
 
         // Card 2 bad foods (centered in box)
-        float badImgY = badBoxY + 18f;
-        float badSize = 58f;
+        float badImgY = badBoxY + 14f;
+        float badSize = 54f;
         float badStartX = c2x + (cardW - (badSize * 2f + 22f)) * 0.5f;
         drawFoodOrNull(Food.Kind.BROCCOLI, badStartX, badImgY, badSize);
         drawFoodOrNull(Food.Kind.CARROT, badStartX + badSize + 22f, badImgY, badSize);
-        drawFitCentered(assets.fontUpheavalRed, L10n.t("intro.tut.c2_bad"), c2x + cardW * 0.5f, badBoxY + 100f, cardW - 44f, 1.0f, 1f, 0.45f, 0.42f);
-        drawFitCentered(assets.fontUpheavalRed, L10n.t("intro.tut.c2_zero"), c2x + cardW * 0.5f, cardY + 412f, cardW - 24f, 1.04f, 1f, 0.36f, 0.34f);
+        float c2Center = c2x + cardW * 0.5f;
+        float c2BadMaxW = cardW - 44f;
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c2_bad"), c2Center, badBoxY + 86f, c2BadMaxW, 0.48f, UiText.CORAL_R, UiText.CORAL_G, UiText.CORAL_B, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c2_bad_sub"), c2Center, badBoxY + 114f, c2BadMaxW, 0.42f, 0.863f, 0.902f, 0.961f, 1f, false);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c2_zero"), c2Center, cardY + 400f, cardW - 28f, 0.48f, 1f, 0.42f, 0.38f, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c2_zero_sub"), c2Center, cardY + 428f, cardW - 28f, 0.42f, 0.863f, 0.902f, 0.961f, 1f, false);
 
-        // Card 3 drink cutouts + cloud text
-        float drinkSize = 62f;
-        drawFoodOrNull(Food.Kind.BEER, c3x + cardW * 0.5f - drinkSize - 14f, cardY + 78f, drinkSize);
-        drawFoodOrNull(Food.Kind.SAKE, c3x + cardW * 0.5f + 14f, cardY + 78f, drinkSize);
-        drawFitCentered(assets.fontUpheaval, L10n.t("intro.tut.c3_drinks"), c3x + cardW * 0.5f, cardY + 156f, cardW - 28f, 0.96f, 1f, 0.90f, 0.40f);
+        // Card 3 drink cutouts + structured cloud swatch rows + streak callout
+        float c3Center = c3x + cardW * 0.5f;
+        float drinkSize = 54f;
+        drawFoodOrNull(Food.Kind.BEER, c3Center - drinkSize - 14f, cardY + 62f, drinkSize);
+        drawFoodOrNull(Food.Kind.SAKE, c3Center + 14f, cardY + 62f, drinkSize);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_drinks"), c3Center, cardY + 124f, cardW - 36f, 0.48f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_drinks_sub"), c3Center, cardY + 150f, cardW - 36f, 0.42f, 0.863f, 0.902f, 0.961f, 1f, false);
 
-        drawFitCentered(assets.fontUpheaval, "?", swatchX + swatchW * 0.5f, sw3Y + 1f, swatchW, 0.92f, 1f, 0.92f, 1f);
-        float textX = swatchX + swatchW + 14f;
-        float textMaxW = (c3x + cardW - 18f) - textX;
-        drawFitLeft(assets.fontUpheaval, L10n.t("intro.tut.c3_gold"), textX, sw1Y + 2f, textMaxW, 0.88f, 1f, 0.88f, 0.34f);
-        drawFitLeft(assets.fontUpheaval, L10n.t("intro.tut.c3_crack"), textX, sw2Y + 2f, textMaxW, 0.88f, 0.92f, 0.86f, 1f);
-        drawFitLeft(assets.fontUpheaval, L10n.t("intro.tut.c3_fake"), textX, sw3Y + 2f, textMaxW, 0.88f, 0.90f, 0.72f, 1f);
+        UiText.drawFitInRect(batcher, display, glyphLayout, "?", swatchX, sw3Y, swatchW, swatchH, 4f, 0.46f, 1f, 0.92f, 1f, 1f, false);
+        float textX = swatchX + swatchW + 12f;
+        float textMaxW = (c3x + cardW - 14f) - textX;
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_gold"), textX, row1Y, textMaxW, 0.46f, 1f, 0.88f, 0.34f, 1f, true);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_gold_sub"), textX, row1Y + 25f, textMaxW, 0.40f, 0.863f, 0.902f, 0.961f, 1f, false);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_crack"), textX, row2Y, textMaxW, 0.46f, 0.90f, 0.88f, 0.96f, 1f, true);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_crack_sub"), textX, row2Y + 25f, textMaxW, 0.40f, 0.863f, 0.902f, 0.961f, 1f, false);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_fake"), textX, row3Y, textMaxW, 0.46f, 0.88f, 0.72f, 1f, 1f, true);
+        UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_fake_sub"), textX, row3Y + 25f, textMaxW, 0.40f, 0.863f, 0.902f, 0.961f, 1f, false);
 
-        drawFitCentered(assets.fontUpheavalGreen, L10n.t("intro.tut.c3_streak"), c3x + cardW * 0.5f, cardY + 414f, cardW - 24f, 0.96f, 0.52f, 1f, 0.64f);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_streak"), c3Center, cardY + 402f, cardW - 40f, 0.46f, UiText.MINT_R, UiText.MINT_G, UiText.MINT_B, 1f, true);
+        UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("intro.tut.c3_streak_sub"), c3Center, cardY + 429f, cardW - 40f, 0.40f, 0.863f, 0.902f, 0.961f, 1f, false);
 
         // Bottom button labels
         String replayLabel = (mode == Mode.TUTORIAL_ONLY) ? L10n.t("intro.tut.watch_story") : L10n.t("intro.tut.replay_story");
-        drawFitInRect(assets.fontUpheaval, replayLabel, replayRect, 1.05f, 1f, 1f, 1f);
+        UiText.drawFitInRect(batcher, ui, glyphLayout, replayLabel, replayRect, 12f, 0.58f, 1f, 1f, 1f, 1f, false);
         String startLabel = (mode == Mode.FIRST_PLAY) ? L10n.t("intro.tut.lets_fly") : L10n.t("intro.tut.got_it");
-        drawFitInRect(assets.fontUpheaval, startLabel, startRect, 1.24f, 1f, 1f, 1f);
+        UiText.drawFitInRect(batcher, ui, glyphLayout, startLabel, startRect, 12f, 0.64f, 1f, 1f, 1f, 1f, false);
 
         restoreFonts();
         batcher.end();
