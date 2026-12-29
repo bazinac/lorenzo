@@ -69,6 +69,15 @@ public class GameRenderer {
     private static final float BANNER_FLAG_Y = 128f;
     private static final float BANNER_TEXT_Y = 246f;
 
+    // Quick dip-to-dark border transition timing (relative to GameWorld.BORDER_FADE_DURATION)
+    private static final float BORDER_DARK_PEAK_ALPHA = 0.88f;
+    private static final float BORDER_FADE_OUT_END = 0.36f;
+    private static final float BORDER_HOLD_END = 0.48f;
+    private static final float BORDER_SWAP_START = 0.30f;
+    private static final float BORDER_SWAP_END = 0.52f;
+    private static final float BANNER_BORDER_DELAY = 0.26f;
+    private static final float BANNER_BORDER_FADE_IN = 0.42f;
+
     private int gameWidth;
     private float viewLeft = 0f;
     private float safeLeft = 0f;
@@ -98,6 +107,16 @@ public class GameRenderer {
     private Animation<TextureRegion> lorenzoRunAnim, lorenzoFlyAnim;
 
     private float horizonScrollX = 0f;
+    private boolean horizonsWarmed = false;
+    private int cachedBannerCountryIdx = -1;
+    private boolean cachedBannerCzech = false;
+    private String cachedBannerTitle = "";
+    private String cachedBannerSub = "";
+    private float cachedBannerMaxTextW = 0f;
+    private int cachedDistanceKm = -1;
+    private String cachedDistanceText = "0 KM";
+    private float cachedDistanceTextW = 0f;
+    private float cachedDistanceTextH = 0f;
     private float transitionElapsed = 0f;
     private float transitionDuration = 0.5f;
     private float transitionAlpha = 0f;
@@ -245,7 +264,10 @@ public class GameRenderer {
 
         CountryConfig prevCfg = myWorld.getPreviousCountry();
         CountryConfig currCfg = myWorld.getCurrentCountry();
-        float transT = smoothstep(myWorld.getCountryTransitionProgress());
+        float transT = computeVisualTransitionT(
+                myWorld.getCountryTransitionProgress(),
+                myWorld.getBorderFadeTimer(),
+                GameWorld.BORDER_FADE_DURATION);
 
         // 1. Sky background
         updateSkyColor(prevCfg, currCfg, transT, runTime);
@@ -268,6 +290,15 @@ public class GameRenderer {
         // 2. Horizons
         batcher.begin();
         batcher.enableBlending();
+        if (!horizonsWarmed) {
+            horizonsWarmed = true;
+            TextureRegion[] allHorizons = assets.getAllHorizonRegions();
+            batcher.setColor(1f, 1f, 1f, 0.004f);
+            for (int i = 0; i < allHorizons.length; i++) {
+                batcher.draw(allHorizons[i], viewLeft, 0f, 1f, 1f);
+            }
+            batcher.setColor(Color.WHITE);
+        }
         drawHorizons(prevCfg, currCfg, transT);
         batcher.end();
 
@@ -1347,12 +1378,22 @@ public class GameRenderer {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
+    private void ensureDistanceCache() {
+        int km = myWorld.getDistanceKm();
+        if (km != cachedDistanceKm) {
+            cachedDistanceKm = km;
+            cachedDistanceText = km + " KM";
+            assets.fontDisplay.getData().setScale(DISP_HUD_SCALE);
+            glyphLayout.setText(assets.fontDisplay, cachedDistanceText);
+            cachedDistanceTextW = glyphLayout.width;
+            cachedDistanceTextH = glyphLayout.height;
+            assets.fontDisplay.getData().setScale(1f);
+        }
+    }
+
     private float getDistancePillWidth() {
-        String kmText = myWorld.getDistanceKm() + " KM";
-        assets.fontDisplay.getData().setScale(DISP_HUD_SCALE);
-        glyphLayout.setText(assets.fontDisplay, kmText);
-        assets.fontDisplay.getData().setScale(1f);
-        return Math.max(150f, glyphLayout.width + 64f);
+        ensureDistanceCache();
+        return Math.max(150f, cachedDistanceTextW + 64f);
     }
 
     private void drawDistanceHudBackgroundAndIcon() {
@@ -1384,14 +1425,13 @@ public class GameRenderer {
     }
 
     private void drawJourneyHud(CountryConfig cfg) {
-        String km = myWorld.getDistanceKm() + " KM";
+        ensureDistanceCache();
         float jarMidY = HUD_TOP + lardE.getRegionHeight() * HS * 0.5f;
         assets.fontDisplay.getData().setScale(DISP_HUD_SCALE);
-        glyphLayout.setText(assets.fontDisplay, km);
-        float x = jarX() - 36f - glyphLayout.width;
-        float y = jarMidY - glyphLayout.height / 2f;
+        float x = jarX() - 36f - cachedDistanceTextW;
+        float y = jarMidY - cachedDistanceTextH / 2f;
         assets.fontDisplay.setColor(1f, 1f, 1f, 1f);
-        assets.fontDisplay.draw(batcher, km, x, y);
+        assets.fontDisplay.draw(batcher, cachedDistanceText, x, y);
         assets.fontDisplay.getData().setScale(1f);
     }
 
@@ -1424,6 +1464,10 @@ public class GameRenderer {
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
 
+    private boolean isBorderBanner() {
+        return !myWorld.isReady() && myWorld.getCurrentCountry().index != myWorld.getPreviousCountry().index;
+    }
+
     private float getBannerAlpha() {
         if (myWorld.isReady()) {
             return 1f;
@@ -1436,6 +1480,13 @@ public class GameRenderer {
         float alpha = 1f;
         if (timer < 0.70f) {
             alpha = smoothstep(timer / 0.70f);
+        } else if (isBorderBanner()) {
+            if (elapsed < BANNER_BORDER_DELAY) {
+                return 0f;
+            }
+            if (elapsed < BANNER_BORDER_DELAY + BANNER_BORDER_FADE_IN) {
+                alpha = smoothstep((elapsed - BANNER_BORDER_DELAY) / BANNER_BORDER_FADE_IN);
+            }
         } else if (elapsed < 0.50f) {
             alpha = smoothstep(elapsed / 0.50f);
         }
@@ -1451,7 +1502,14 @@ public class GameRenderer {
             return 0f;
         }
         float elapsed = GameWorld.BANNER_DURATION - timer;
-        if (elapsed < 0.50f) {
+        if (isBorderBanner()) {
+            if (elapsed < BANNER_BORDER_DELAY) {
+                return -18f;
+            }
+            if (elapsed < BANNER_BORDER_DELAY + BANNER_BORDER_FADE_IN) {
+                return -18f * (1f - smoothstep((elapsed - BANNER_BORDER_DELAY) / BANNER_BORDER_FADE_IN));
+            }
+        } else if (elapsed < 0.50f) {
             return -18f * (1f - smoothstep(elapsed / 0.50f));
         }
         if (timer < 0.70f) {
@@ -1460,25 +1518,36 @@ public class GameRenderer {
         return 0f;
     }
 
+    private void ensureBannerCache(CountryConfig cfg) {
+        boolean isCz = L10n.isCzech();
+        if (cfg.index != cachedBannerCountryIdx || isCz != cachedBannerCzech) {
+            cachedBannerCountryIdx = cfg.index;
+            cachedBannerCzech = isCz;
+            cachedBannerTitle = L10n.tf("hud.country_banner_fmt", cfg.index + 1, L10n.countryName(cfg));
+            cachedBannerSub = L10n.countrySubtitleUi(cfg) + "  •  " + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " km";
+
+            assets.fontDisplay.getData().setScale(0.62f);
+            glyphLayout.setText(assets.fontDisplay, cachedBannerTitle);
+            float w1 = glyphLayout.width;
+            assets.fontDisplay.getData().setScale(1f);
+
+            assets.fontUi.getData().setScale(0.54f);
+            glyphLayout.setText(assets.fontUi, cachedBannerSub);
+            float w2 = glyphLayout.width;
+            assets.fontUi.getData().setScale(1f);
+
+            cachedBannerMaxTextW = Math.max(w1, w2);
+        }
+    }
+
     private void drawCountryBannerScrim(CountryConfig cfg) {
         float alpha = getBannerAlpha();
         if (alpha <= 0.01f) {
             return;
         }
+        ensureBannerCache(cfg);
         float offsetY = getBannerOffsetY();
-        String title = L10n.tf("hud.country_banner_fmt", cfg.index + 1, L10n.countryName(cfg));
-        String sub = L10n.countrySubtitleUi(cfg) + "  •  " + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " km";
-        assets.fontDisplay.getData().setScale(0.62f);
-        glyphLayout.setText(assets.fontDisplay, title);
-        float w1 = glyphLayout.width;
-        assets.fontDisplay.getData().setScale(1f);
-
-        assets.fontUi.getData().setScale(0.54f);
-        glyphLayout.setText(assets.fontUi, sub);
-        float w2 = glyphLayout.width;
-        assets.fontUi.getData().setScale(1f);
-
-        float bw = Math.min(gameWidth - 64f, Math.max(w1, w2) + 60f);
+        float bw = Math.min(gameWidth - 64f, cachedBannerMaxTextW + 60f);
         float bh = 96f;
         float bx = viewLeft + (gameWidth - bw) * 0.5f;
         float by = BANNER_TEXT_Y - 14f + offsetY;
@@ -1492,27 +1561,50 @@ public class GameRenderer {
         if (alpha <= 0.01f) {
             return;
         }
+        ensureBannerCache(cfg);
         float offsetY = getBannerOffsetY();
-
-        String title = L10n.tf("hud.country_banner_fmt", cfg.index + 1, L10n.countryName(cfg));
-        String sub = L10n.countrySubtitleUi(cfg) + "  •  " + ((cfg.startFloor - 1) * JourneyConfig.KM_PER_FLOOR) + " km";
         float centerX = viewLeft + gameWidth * 0.5f;
 
-        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, title, centerX, BANNER_TEXT_Y - 2f + offsetY,
+        UiText.drawFitCentered(batcher, assets.fontDisplay, glyphLayout, cachedBannerTitle, centerX, BANNER_TEXT_Y - 2f + offsetY,
                 gameWidth - 96f, 0.62f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, alpha, false);
-        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, sub, centerX, BANNER_TEXT_Y + 38f + offsetY,
+        UiText.drawFitCentered(batcher, assets.fontUi, glyphLayout, cachedBannerSub, centerX, BANNER_TEXT_Y + 38f + offsetY,
                 gameWidth - 96f, 0.54f, UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, alpha, false);
     }
 
+    static float computeBorderDarkAlpha(float borderFadeTimer, float duration) {
+        if (borderFadeTimer <= 0f || duration <= 0f) {
+            return 0f;
+        }
+        float t = 1f - clamp01(borderFadeTimer / duration);
+        if (t < BORDER_FADE_OUT_END) {
+            return BORDER_DARK_PEAK_ALPHA * smoothstep(t / BORDER_FADE_OUT_END);
+        }
+        if (t < BORDER_HOLD_END) {
+            return BORDER_DARK_PEAK_ALPHA;
+        }
+        return BORDER_DARK_PEAK_ALPHA * (1f - smoothstep((t - BORDER_HOLD_END) / (1f - BORDER_HOLD_END)));
+    }
+
+    static float computeVisualTransitionT(float countryTransitionProgress, float borderFadeTimer, float borderFadeDuration) {
+        if (borderFadeTimer > 0f && borderFadeDuration > 0f) {
+            float t = 1f - clamp01(borderFadeTimer / borderFadeDuration);
+            if (t <= BORDER_SWAP_START) {
+                return 0f;
+            }
+            if (t >= BORDER_SWAP_END) {
+                return 1f;
+            }
+            return smoothstep((t - BORDER_SWAP_START) / (BORDER_SWAP_END - BORDER_SWAP_START));
+        }
+        return 1f;
+    }
+
     private void drawBorderFadeOverlay(CountryConfig cfg) {
-        float timer = myWorld.getBorderFadeTimer();
-        if (timer <= 0f) {
+        float alpha = computeBorderDarkAlpha(myWorld.getBorderFadeTimer(), GameWorld.BORDER_FADE_DURATION);
+        if (alpha <= 0.001f) {
             return;
         }
-        float t = 1f - clamp01(timer / GameWorld.BORDER_FADE_DURATION);
-        // Ultra-subtle 0.07 peak sky-tint glow so there is no dark blink at borders
-        float alpha = 0.07f * (float) Math.sin(t * Math.PI);
-        shapeRenderer.setColor(cfg.skyR, cfg.skyG, cfg.skyB, clamp01(alpha));
+        shapeRenderer.setColor(0.03f, 0.04f, 0.09f, alpha);
         shapeRenderer.rect(viewLeft, 0, gameWidth, gameHeight);
     }
 
@@ -1525,9 +1617,17 @@ public class GameRenderer {
         float pop = 1f;
         if (!myWorld.isReady()) {
             float elapsed = GameWorld.BANNER_DURATION - myWorld.getBannerTimer();
-            pop = elapsed < 0.50f
-                    ? 0.92f + 0.08f * smoothstep(elapsed / 0.50f)
-                    : 1f;
+            if (isBorderBanner()) {
+                if (elapsed < BANNER_BORDER_DELAY) {
+                    pop = 0.92f;
+                } else if (elapsed < BANNER_BORDER_DELAY + BANNER_BORDER_FADE_IN) {
+                    pop = 0.92f + 0.08f * smoothstep((elapsed - BANNER_BORDER_DELAY) / BANNER_BORDER_FADE_IN);
+                }
+            } else {
+                pop = elapsed < 0.50f
+                        ? 0.92f + 0.08f * smoothstep(elapsed / 0.50f)
+                        : 1f;
+            }
         }
         float w = 160f * pop;
         float h = 102f * pop;

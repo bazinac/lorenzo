@@ -2,7 +2,9 @@ package com.vocom.Helpers;
 
 import java.util.EnumMap;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.assets.AssetManager;
@@ -22,7 +24,7 @@ import com.vocom.Journey.FoodRegistry;
 
 public class GameAssets implements Disposable {
 
-    public static final String BUILD_VERSION = "6.1";
+    public static final String BUILD_VERSION = "6.2";
 
     private static final String TEX_VOCOM_LOGO = "data/vocomLogo.png";
     private static final String TEX_BAZINAC_LOGO = "data/bazinacLogo.png";
@@ -84,6 +86,9 @@ public class GameAssets implements Disposable {
     private final Map<Food.Kind, TextureRegion> foodRegions = new EnumMap<Food.Kind, TextureRegion>(Food.Kind.class);
     private final Map<String, TextureRegion> horizonCache = new HashMap<String, TextureRegion>();
     private final Map<String, Music> musicCache = new HashMap<String, Music>();
+    private final Set<String> knownExistingFiles = new HashSet<String>();
+    private final Set<String> knownMissingFiles = new HashSet<String>();
+    private final TextureRegion[] allHorizonRegions;
 
     public final TextureRegion vocomLogo, bazinacLogo, gameLogo;
     public final TextureRegion lorenzo, lorenzoRunFront, lorenzoRunBack, lorenzoFly1, lorenzoFly2;
@@ -164,6 +169,7 @@ public class GameAssets implements Disposable {
                 horizonCache.put(hPath, flippedRegion(hTex, 0, 0, hTex.getWidth(), hTex.getHeight()));
             }
         }
+        allHorizonRegions = horizonCache.values().toArray(new TextureRegion[0]);
 
         Texture platformTex = manager.get(TEX_PLATFORM, Texture.class);
         cplatform = flippedRegion(platformTex, 0, 0, platformTex.getWidth(), platformTex.getHeight());
@@ -388,6 +394,28 @@ public class GameAssets implements Disposable {
         }
     }
 
+    private boolean internalFileExists(String path) {
+        if (path == null || path.isEmpty() || Gdx.files == null) {
+            return false;
+        }
+        if (knownExistingFiles.contains(path)) {
+            return true;
+        }
+        if (knownMissingFiles.contains(path)) {
+            return false;
+        }
+        if (Gdx.files.internal(path).exists()) {
+            knownExistingFiles.add(path);
+            return true;
+        }
+        knownMissingFiles.add(path);
+        return false;
+    }
+
+    public TextureRegion[] getAllHorizonRegions() {
+        return allHorizonRegions;
+    }
+
     public boolean isMusicReady(String musicPath) {
         if (musicPath == null || musicPath.isEmpty() || Gdx.files == null) {
             return true;
@@ -395,24 +423,54 @@ public class GameAssets implements Disposable {
         if (musicCache.containsKey(musicPath) || manager.isLoaded(musicPath, Music.class)) {
             return true;
         }
-        return !Gdx.files.internal(musicPath).exists();
+        return !internalFileExists(musicPath);
     }
 
     public void preloadMusicAsync(String musicPath) {
         if (musicPath == null || musicPath.isEmpty() || Gdx.files == null) {
             return;
         }
-        if (musicCache.containsKey(musicPath) || manager.isLoaded(musicPath, Music.class)) {
+        if (musicCache.containsKey(musicPath) || manager.isLoaded(musicPath, Music.class) || manager.contains(musicPath)) {
             return;
         }
-        if (Gdx.files.internal(musicPath).exists()) {
+        if (internalFileExists(musicPath)) {
             manager.load(musicPath, Music.class);
+        }
+    }
+
+    public Music peekLoadedMusic(String musicPath) {
+        if (musicPath == null || musicPath.isEmpty()) {
+            return null;
+        }
+        Music cached = musicCache.get(musicPath);
+        if (cached != null) {
+            return cached;
+        }
+        if (manager.isLoaded(musicPath, Music.class)) {
+            return manager.get(musicPath, Music.class);
+        }
+        return null;
+    }
+
+    public void unloadMusicIfUnused(String musicPath) {
+        if (musicPath == null || musicPath.isEmpty()) {
+            return;
+        }
+        if (MUS_BALTIC_LEVITY.equals(musicPath)
+                || MUS_LITTLE_FAITH.equals(musicPath)
+                || MUS_AMANITA.equals(musicPath)
+                || MUS_BEER.equals(musicPath)) {
+            return;
+        }
+        musicCache.remove(musicPath);
+        if (manager.isLoaded(musicPath, Music.class)) {
+            manager.unload(musicPath);
         }
     }
 
     public void updateAsyncLoading() {
         if (!manager.isFinished()) {
-            manager.update(1);
+            manager.update();
         }
     }
 
@@ -432,17 +490,19 @@ public class GameAssets implements Disposable {
         if (cached != null) {
             return cached;
         }
-        if (Gdx.files != null) {
-            FileHandle handle = Gdx.files.internal(musicPath);
-            if (handle.exists()) {
-                if (!manager.isLoaded(musicPath, Music.class)) {
-                    manager.load(musicPath, Music.class);
-                    manager.finishLoadingAsset(musicPath);
-                }
-                Music loaded = manager.get(musicPath, Music.class);
-                musicCache.put(musicPath, loaded);
-                return loaded;
+        if (manager.isLoaded(musicPath, Music.class)) {
+            Music loaded = manager.get(musicPath, Music.class);
+            musicCache.put(musicPath, loaded);
+            return loaded;
+        }
+        if (Gdx.files != null && internalFileExists(musicPath)) {
+            if (!manager.contains(musicPath)) {
+                manager.load(musicPath, Music.class);
             }
+            manager.finishLoadingAsset(musicPath);
+            Music loaded = manager.get(musicPath, Music.class);
+            musicCache.put(musicPath, loaded);
+            return loaded;
         }
         musicCache.put(musicPath, fallback);
         return fallback;

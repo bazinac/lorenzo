@@ -20,6 +20,7 @@ import com.vocom.Journey.SpecialEffectType;
  */
 public final class L10n {
 
+    private static final Locale CZECH_LOCALE = new Locale("cs", "CZ");
     private static boolean czech = false;
 
     private static final Map<String, String> EN = new LinkedHashMap<String, String>();
@@ -527,7 +528,7 @@ public final class L10n {
         if (s == null || s.isEmpty()) {
             return "";
         }
-        String lower = s.toLowerCase(czech ? new Locale("cs", "CZ") : Locale.ROOT);
+        String lower = s.toLowerCase(czech ? CZECH_LOCALE : Locale.ROOT);
         StringBuilder sb = new StringBuilder(lower.length());
         boolean firstLetter = true;
         for (int i = 0; i < lower.length(); i++) {

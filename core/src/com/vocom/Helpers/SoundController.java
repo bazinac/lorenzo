@@ -12,6 +12,7 @@ import com.badlogic.gdx.audio.Music;
 public class SoundController implements GameAudio {
 
     private static final float VOLUME_SEND_THRESHOLD = 0.015f;
+    private static final float ANDROID_BORDER_START_DELAY = 0.14f;
 
     private static final ExecutorService ANDROID_MUSIC_EXECUTOR = Executors.newSingleThreadExecutor(new ThreadFactory() {
         @Override
@@ -31,6 +32,9 @@ public class SoundController implements GameAudio {
     private Music pendingCountryMusic;
     private String pendingLoadCrossfadePath = null;
     private float pendingLoadFadeSeconds = 0f;
+    private String pendingSpecialMusicPath = null;
+    private boolean activeCountryStarted = true;
+    private float pendingStartDelay = 0f;
 
     private float fadeElapsed = 0f;
     private float fadeDuration = 0f;
@@ -159,9 +163,18 @@ public class SoundController implements GameAudio {
         dispatchMusic(new Runnable() {
             @Override
             public void run() {
-                music.setLooping(false);
-                music.stop();
-                music.setVolume(1f);
+                if (isAndroid()) {
+                    if (music.isPlaying()) {
+                        music.pause();
+                    }
+                    music.setPosition(0f);
+                    music.setLooping(false);
+                    music.setVolume(1f);
+                } else {
+                    music.setLooping(false);
+                    music.stop();
+                    music.setVolume(1f);
+                }
             }
         });
     }
@@ -222,6 +235,8 @@ public class SoundController implements GameAudio {
         fadingOutVolume = 0f;
         pendingLoadCrossfadePath = null;
         pendingLoadFadeSeconds = 0f;
+        activeCountryStarted = true;
+        pendingStartDelay = 0f;
         fadeElapsed = 0f;
         fadeDuration = 0f;
         fadeInStartVolume = 0f;
@@ -316,11 +331,21 @@ public class SoundController implements GameAudio {
         if (!soundEnabled) {
             return;
         }
-        Music next = assets.getCountryMusic(musicPath);
         clearFadeState();
         pausedCountryMusic = false;
         pausedFadingOutMusic = false;
         pendingCountryMusic = null;
+        if (!assets.isMusicReady(musicPath)) {
+            assets.preloadMusicAsync(musicPath);
+            stopAndResetMusic(activeCountryMusic);
+            activeCountryMusic = null;
+            countryPlaying = false;
+            activeCountryVolume = 0f;
+            pendingLoadCrossfadePath = musicPath;
+            pendingLoadFadeSeconds = 0.4f;
+            return;
+        }
+        Music next = assets.getCountryMusic(musicPath);
         if (activeCountryMusic != null && activeCountryMusic != next) {
             stopAndResetMusic(activeCountryMusic);
         }
@@ -332,6 +357,8 @@ public class SoundController implements GameAudio {
             return;
         }
         countryPlaying = true;
+        activeCountryStarted = true;
+        pendingStartDelay = 0f;
         startMusicOnWorker(activeCountryMusic, 1f, true);
     }
 
@@ -448,7 +475,14 @@ public class SoundController implements GameAudio {
         lastSentFadeOutVol = fadingOutVolume;
         countryPlaying = !appPaused;
         if (!appPaused) {
-            startMusicOnWorker(activeCountryMusic, fadeInStartVolume, true);
+            if (isAndroid() && fadeInStartVolume == 0f && fadingOutMusic != null) {
+                activeCountryStarted = false;
+                pendingStartDelay = ANDROID_BORDER_START_DELAY;
+            } else {
+                activeCountryStarted = true;
+                pendingStartDelay = 0f;
+                startMusicOnWorker(activeCountryMusic, fadeInStartVolume, true);
+            }
         }
     }
 
@@ -460,12 +494,41 @@ public class SoundController implements GameAudio {
     }
 
     @Override
+    public void unloadMusic(String musicPath) {
+        if (musicPath == null || musicPath.isEmpty()) {
+            return;
+        }
+        Music loaded = assets.peekLoadedMusic(musicPath);
+        if (loaded == null
+                || (loaded != activeCountryMusic
+                && loaded != fadingOutMusic
+                && loaded != activeSpecialMusic
+                && loaded != pendingCountryMusic)) {
+            assets.unloadMusicIfUnused(musicPath);
+        }
+    }
+
+    @Override
     public void update(float delta) {
         // Avoid competing I/O during active ready-track crossfades
-        if (pendingLoadCrossfadePath != null || fadeDuration <= 0f) {
+        if (pendingLoadCrossfadePath != null || pendingSpecialMusicPath != null || fadeDuration <= 0f) {
             assets.updateAsyncLoading();
         }
-        if (!soundEnabled || isSpecialMusicActive()) {
+        if (!soundEnabled) {
+            return;
+        }
+
+        // Complete non-blocking special music start once loaded
+        if (pendingSpecialMusicPath != null && customSpecialActive && assets.isMusicReady(pendingSpecialMusicPath)) {
+            String readySpecial = pendingSpecialMusicPath;
+            pendingSpecialMusicPath = null;
+            activeSpecialMusic = assets.getSpecialMusic(readySpecial);
+            if (!appPaused) {
+                startMusicOnWorker(activeSpecialMusic, 1f, true);
+            }
+        }
+
+        if (isSpecialMusicActive()) {
             return;
         }
 
@@ -489,6 +552,8 @@ public class SoundController implements GameAudio {
                     lastSentFadeOutVol = fadingOutVolume;
                 }
                 countryPlaying = true;
+                activeCountryStarted = true;
+                pendingStartDelay = 0f;
                 startMusicOnWorker(activeCountryMusic, 0f, true);
             }
         }
@@ -507,7 +572,17 @@ public class SoundController implements GameAudio {
         activeCountryVolume = volIn;
         fadingOutVolume = volOut;
 
-        boolean sendActive = activeCountryMusic != null
+        if (!activeCountryStarted && activeCountryMusic != null) {
+            pendingStartDelay -= delta;
+            if (pendingStartDelay <= 0f) {
+                pendingStartDelay = 0f;
+                activeCountryStarted = true;
+                lastSentActiveVol = volIn;
+                startMusicOnWorker(activeCountryMusic, volIn, true);
+            }
+        }
+
+        boolean sendActive = activeCountryMusic != null && activeCountryStarted
                 && (t >= 1f || Math.abs(volIn - lastSentActiveVol) >= VOLUME_SEND_THRESHOLD);
         boolean sendFadeOut = fadingOutMusic != null
                 && (t >= 1f || Math.abs(volOut - lastSentFadeOutVol) >= VOLUME_SEND_THRESHOLD);
@@ -584,6 +659,9 @@ public class SoundController implements GameAudio {
         pendingCountryMusic = null;
         pendingLoadCrossfadePath = null;
         pendingLoadFadeSeconds = 0f;
+        pendingSpecialMusicPath = null;
+        activeCountryStarted = true;
+        pendingStartDelay = 0f;
         fadeElapsed = 0f;
         fadeDuration = 0f;
         fadeInStartVolume = 0f;
@@ -670,6 +748,13 @@ public class SoundController implements GameAudio {
         beerActive = false;
         amanitaActive = false;
         customSpecialActive = true;
+        if (!assets.isMusicReady(musicPath)) {
+            assets.preloadMusicAsync(musicPath);
+            activeSpecialMusic = null;
+            pendingSpecialMusicPath = musicPath;
+            return;
+        }
+        pendingSpecialMusicPath = null;
         activeSpecialMusic = assets.getSpecialMusic(musicPath);
         startMusicOnWorker(activeSpecialMusic, 1f, true);
     }
@@ -682,6 +767,7 @@ public class SoundController implements GameAudio {
         customSpecialActive = false;
         beerActive = false;
         amanitaActive = false;
+        pendingSpecialMusicPath = null;
         if (!soundEnabled) {
             activeSpecialMusic = null;
             return;
@@ -704,6 +790,7 @@ public class SoundController implements GameAudio {
             pauseCountryMusicForSpecial();
             stopAndResetMusic(activeSpecialMusic);
             activeSpecialMusic = null;
+            pendingSpecialMusicPath = null;
             customSpecialActive = false;
             amanitaActive = false;
             beerActive = true;
@@ -726,6 +813,7 @@ public class SoundController implements GameAudio {
             pauseCountryMusicForSpecial();
             stopAndResetMusic(activeSpecialMusic);
             activeSpecialMusic = null;
+            pendingSpecialMusicPath = null;
             customSpecialActive = false;
             beerActive = false;
             amanitaActive = true;

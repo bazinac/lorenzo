@@ -24,6 +24,7 @@ class LorenzoTest {
             @Override public void startCountryMusic(String musicPath) {}
             @Override public void crossfadeCountryMusic(String musicPath, float fadeSeconds) {}
             @Override public void preloadMusic(String musicPath) {}
+            @Override public void unloadMusic(String musicPath) {}
             @Override public void update(float delta) {}
             @Override public void pauseAllMusic() {}
             @Override public void resumeAllMusic() {}
@@ -280,6 +281,7 @@ class LorenzoTest {
         @Override public void startCountryMusic(String musicPath) {}
         @Override public void crossfadeCountryMusic(String musicPath, float fadeSeconds) {}
         @Override public void preloadMusic(String musicPath) {}
+        @Override public void unloadMusic(String musicPath) {}
         @Override public void update(float delta) {}
         @Override public void pauseAllMusic() {}
         @Override public void resumeAllMusic() {}

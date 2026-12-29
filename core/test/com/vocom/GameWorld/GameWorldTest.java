@@ -590,6 +590,50 @@ class GameWorldTest {
         assertEquals(1f, world.getCountryTransitionProgress(), 0.001f);
         assertTrue(audio.preloadCalls > preloadBeforeBorder,
                 "Expected deferred preload to run after transition completes");
+        assertEquals(0, audio.unloadCalls,
+                "Expected crossing into country 1 not to unload country 0 yet");
+
+        // Crossing into country 2 (Turkey) should unload country 0 after transition completes
+        int unloadBeforeTurkey = audio.unloadCalls;
+        world.addFloorsForTest(50);
+        assertEquals(2, world.getCurrentCountryIndex());
+        assertEquals(unloadBeforeTurkey, audio.unloadCalls,
+                "Expected unload to be deferred until visual transition completes");
+        for (int i = 0; i < 30; i++) {
+            if (world.getLorenzo().getY() > 300f) {
+                world.getLorenzo().boostUp(-240f);
+            }
+            world.update(0.10f);
+        }
+        assertEquals(1f, world.getCountryTransitionProgress(), 0.001f);
+        assertTrue(audio.unloadCalls > unloadBeforeTurkey,
+                "Expected country 0 audio to unload after finishing transition into country 2");
+    }
+
+    @Test
+    void borderDipToDarkCurveAndVisualSwapAlignAtPeak() {
+        float dur = GameWorld.BORDER_FADE_DURATION;
+
+        assertEquals(0f, GameRenderer.computeBorderDarkAlpha(dur, dur), 0.001f);
+        assertEquals(0f, GameRenderer.computeBorderDarkAlpha(0f, dur), 0.001f);
+
+        float fadeOutMid = GameRenderer.computeBorderDarkAlpha(dur * (1f - 0.18f), dur);
+        assertTrue(fadeOutMid > 0.2f && fadeOutMid < 0.88f,
+                "Expected smooth rise during fade-out, got " + fadeOutMid);
+
+        float peak = GameRenderer.computeBorderDarkAlpha(dur * (1f - 0.42f), dur);
+        assertEquals(0.88f, peak, 0.001f);
+
+        float fadeInMid = GameRenderer.computeBorderDarkAlpha(dur * (1f - 0.74f), dur);
+        assertTrue(fadeInMid > 0.1f && fadeInMid < 0.88f,
+                "Expected smooth fall during fade-in, got " + fadeInMid);
+
+        assertEquals(0f, GameRenderer.computeVisualTransitionT(0.10f, dur * (1f - 0.20f), dur), 0.001f);
+        float swapMid = GameRenderer.computeVisualTransitionT(0.15f, dur * (1f - 0.41f), dur);
+        assertTrue(swapMid > 0f && swapMid < 1f,
+                "Expected scene swap mid-progress during peak darkness, got " + swapMid);
+        assertEquals(1f, GameRenderer.computeVisualTransitionT(0.20f, dur * (1f - 0.60f), dur), 0.001f);
+        assertEquals(1f, GameRenderer.computeVisualTransitionT(0.40f, 0f, dur), 0.001f);
     }
 
     @Test
@@ -713,6 +757,7 @@ class GameWorldTest {
         float lastCrossfadeSeconds = -1f;
         int crossfadeCalls = 0;
         int preloadCalls = 0;
+        int unloadCalls = 0;
         int updateCalls = 0;
         float updatedDeltaSum = 0f;
 
@@ -723,6 +768,7 @@ class GameWorldTest {
             crossfadeCalls++;
         }
         @Override public void preloadMusic(String musicPath) { preloadCalls++; }
+        @Override public void unloadMusic(String musicPath) { unloadCalls++; }
         @Override public void update(float delta) {
             updateCalls++;
             updatedDeltaSum += delta;

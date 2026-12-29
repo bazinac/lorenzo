@@ -9,6 +9,11 @@ import com.badlogic.gdx.math.MathUtils;
  */
 public final class CountryFlagRenderer {
 
+    private static final float[][] GEORGIA_CROSS_CENTERS = {
+            {0.25f, 0.22f}, {0.75f, 0.22f},
+            {0.25f, 0.78f}, {0.75f, 0.78f}
+    };
+
     private CountryFlagRenderer() {
     }
 
@@ -110,15 +115,11 @@ public final class CountryFlagRenderer {
         sr.rect(x, y + (h - t) * 0.5f, w, t);
 
         // 4 small quadrant crosses
-        float[][] centers = {
-                {0.25f, 0.22f}, {0.75f, 0.22f},
-                {0.25f, 0.78f}, {0.75f, 0.78f}
-        };
         float arm = h * 0.17f;
         float st = h * 0.045f;
-        for (int i = 0; i < centers.length; i++) {
-            float qx = x + w * centers[i][0];
-            float qy = y + h * centers[i][1];
+        for (int i = 0; i < GEORGIA_CROSS_CENTERS.length; i++) {
+            float qx = x + w * GEORGIA_CROSS_CENTERS[i][0];
+            float qy = y + h * GEORGIA_CROSS_CENTERS[i][1];
             sr.rect(qx - st * 0.5f, qy - arm * 0.5f, st, arm);
             sr.rect(qx - arm * 0.5f, qy - st * 0.5f, arm, st);
         }

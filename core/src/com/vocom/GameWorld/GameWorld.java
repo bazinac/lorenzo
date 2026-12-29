@@ -67,7 +67,7 @@ public class GameWorld {
     public static final float COUNTRY_TRANSITION_DURATION = 2.6f;
     public static final float COUNTRY_MUSIC_FADE_SECONDS = 2.6f;
     public static final float BANNER_DURATION = 3.2f;
-    public static final float BORDER_FADE_DURATION = 1.6f;
+    public static final float BORDER_FADE_DURATION = 0.72f;
     public static final float EATEN_TOAST_DURATION = 1.35f;
     public static final float RESUME_COUNTDOWN_DURATION = 1.5f;
     public static final float GAMEOVER_BUTTON_LOCK = 0.45f;
@@ -263,6 +263,9 @@ public class GameWorld {
         }
         if (countryTransitionProgress >= 1f && pendingPreloadCountryIndex >= 0) {
             preloadCountryAudio(pendingPreloadCountryIndex);
+            if (pendingPreloadCountryIndex >= 2) {
+                unloadCountryAudio(pendingPreloadCountryIndex - 2);
+            }
             pendingPreloadCountryIndex = -1;
         }
         if (bannerTimer > 0f) {
@@ -882,6 +885,20 @@ public class GameWorld {
                 if (spec != null && spec.musicPath != null) {
                     sound.preloadMusic(spec.musicPath);
                 }
+            }
+        }
+    }
+
+    private void unloadCountryAudio(int countryIndex) {
+        if (countryIndex < 0 || countryIndex >= journey.getCountryCount()) {
+            return;
+        }
+        CountryConfig old = journey.getCountry(countryIndex);
+        sound.unloadMusic(old.musicPath);
+        for (com.vocom.GameObjects.Food.Kind k : old.specialPool) {
+            SpecialEffectType spec = FoodRegistry.get(k).specialEffectType;
+            if (spec != null && spec.musicPath != null) {
+                sound.unloadMusic(spec.musicPath);
             }
         }
     }
