@@ -23,8 +23,8 @@ android {
         applicationId 'com.bazinac.lorenzo'
         minSdk 24
         targetSdk 36
-        versionCode 3
-        versionName '6.2'
+        versionCode 4
+        versionName '6.3'
     }
 
     compileOptions {

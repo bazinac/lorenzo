@@ -174,7 +174,8 @@ public class VictoryScreen implements Screen {
                     return true;
                 }
                 if (isLeaderboardSupported() && leaderboardRect.contains(wx, wy)) {
-                    VictoryScreen.this.game.getLeaderboardService().showLeaderboards();
+                    sound.stopAllMusic();
+                    VictoryScreen.this.game.setScreen(new LeaderboardScreen(VictoryScreen.this.game));
                     return true;
                 }
                 if (menuRect.contains(wx, wy)) {

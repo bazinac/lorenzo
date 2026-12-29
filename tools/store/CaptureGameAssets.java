@@ -482,8 +482,12 @@ public class CaptureGameAssets extends ApplicationAdapter {
                 @Override public boolean isSupported() { return true; }
                 @Override public boolean isConfigured() { return true; }
                 @Override public void signIn() {}
+                @Override public void signIn(Runnable onComplete) { if (onComplete != null) onComplete.run(); }
                 @Override public void submitDistanceKm(int distanceKm) {}
                 @Override public void submitVictoryTimeMs(long durationMs) {}
+                @Override public void loadScores(Board board, TimeSpan span, boolean forceReload, LoadCallback callback) {
+                    if (callback != null) callback.onResult(LoadResult.notConfigured());
+                }
                 @Override public void showLeaderboards() {}
             }, false);
             this.customPrefs = customPrefs;

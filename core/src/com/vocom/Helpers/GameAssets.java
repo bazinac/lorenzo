@@ -24,7 +24,7 @@ import com.vocom.Journey.FoodRegistry;
 
 public class GameAssets implements Disposable {
 
-    public static final String BUILD_VERSION = "6.2";
+    public static final String BUILD_VERSION = "6.3";
 
     private static final String TEX_VOCOM_LOGO = "data/vocomLogo.png";
     private static final String TEX_BAZINAC_LOGO = "data/bazinacLogo.png";

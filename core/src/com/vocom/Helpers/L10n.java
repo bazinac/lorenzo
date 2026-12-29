@@ -96,6 +96,36 @@ public final class L10n {
         put("almanac.map", "< MAP", "< MAPA");
         put("almanac.next", "NEXT >", "DALŠÍ >");
 
+        // Leaderboards
+        put("lb.title", "LEADERBOARDS", "ŽEBŘÍČKY");
+        put("lb.header_right_fmt", "Best: %d km  •  %d wins", "Rekord: %d km  •  %d výher");
+        put("lb.tab_distance", "BEST DISTANCE", "NEJDELŠÍ LET");
+        put("lb.tab_fastest", "FASTEST JAPAN", "NEJRYCHLEJŠÍ JAPONSKO");
+        put("lb.span_all", "ALL TIME", "CELKEM");
+        put("lb.span_week", "WEEK", "TÝDEN");
+        put("lb.span_today", "TODAY", "DNES");
+        put("lb.col_rank", "#", "#");
+        put("lb.col_player", "AERONAUT", "PILOT");
+        put("lb.col_distance", "DISTANCE", "VZDÁLENOST");
+        put("lb.col_time", "TIME", "ČAS");
+        put("lb.you_tag", "(YOU)", "(TY)");
+        put("lb.player_fallback_fmt", "Aeronaut #%d", "Pilot #%d");
+        put("lb.loading", "Loading leaderboard...", "Načítám žebříček...");
+        put("lb.sign_in_title", "GOOGLE PLAY GAMES", "HRY GOOGLE PLAY");
+        put("lb.sign_in_msg", "Sign in to compare your flights with aeronauts worldwide.", "Přihlas se a porovnej své lety s piloty z celého světa.");
+        put("lb.sign_in_btn", "SIGN IN", "PŘIHLÁSIT SE");
+        put("lb.empty_title", "NO SCORES YET", "ZATÍM BEZ VÝSLEDKŮ");
+        put("lb.empty_msg", "Take off and claim the #1 spot on this board!", "Vzlétni a obsaď první místo v tomto žebříčku!");
+        put("lb.error_title", "COULD NOT LOAD SCORES", "ŽEBŘÍČEK SE NEPODAŘILO NAČÍST");
+        put("lb.error_msg", "Check your connection and try again.", "Zkontroluj připojení a zkus to znovu.");
+        put("lb.not_configured", "Leaderboards are not available on this device.", "Žebříčky nejsou na tomto zařízení dostupné.");
+        put("lb.retry", "RETRY", "ZKUSIT ZNOVU");
+        put("lb.refresh", "REFRESH", "OBNOVIT");
+        put("lb.your_rank_fmt", "YOUR RANK: #%d  •  %s", "TVOJE POZICE: #%d  •  %s");
+        put("lb.local_best_fmt", "LOCAL BEST: %s  •  Not ranked on this board yet", "TVŮJ REKORD: %s  •  V tomto žebříčku zatím nejsi");
+        put("lb.local_no_victory", "Reach Japan (9 000 km) to post a victory time", "Doleť do Japonska (9 000 km) a zapiš čas vítězství");
+        put("lb.page_fmt", "%d / %d", "%d / %d");
+
         // Credits
         put("credits.main",
                 "DEV:\n"

@@ -199,7 +199,7 @@ public class MenuScreen implements Screen {
     }
 
     public void openLeaderboards() {
-        game.getLeaderboardService().showLeaderboards();
+        game.setScreen(new LeaderboardScreen(game));
     }
 
     public void playStory() {

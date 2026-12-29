@@ -1,25 +1,35 @@
 package com.vocom.piggy.android;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import android.app.Activity;
 import android.content.Intent;
 import android.util.Log;
 import android.widget.Toast;
 
+import com.badlogic.gdx.Gdx;
+import com.google.android.gms.games.AnnotatedData;
 import com.google.android.gms.games.GamesSignInClient;
 import com.google.android.gms.games.LeaderboardsClient;
 import com.google.android.gms.games.PlayGames;
 import com.google.android.gms.games.PlayGamesSdk;
+import com.google.android.gms.games.Player;
+import com.google.android.gms.games.leaderboard.LeaderboardScore;
+import com.google.android.gms.games.leaderboard.LeaderboardScoreBuffer;
+import com.google.android.gms.games.leaderboard.LeaderboardVariant;
 import com.vocom.Helpers.LeaderboardService;
 
 /**
  * Google Play Games Services v2 implementation of {@link LeaderboardService}.
- * Safely guards all calls while placeholder IDs remain in res/values/games-ids.xml.
+ * Supports both in-game custom LeaderboardScreen score fetching and native fallback UI.
  */
 public class AndroidLeaderboardService implements LeaderboardService {
 
     private static final String TAG = "LorenzoPlayGames";
     private static final String PLACEHOLDER_PREFIX = "REPLACE_WITH_";
     private static final int RC_LEADERBOARD_UI = 9004;
+    private static final int MAX_TOP_SCORES = 25;
 
     private final Activity activity;
     private final String projectId;
@@ -70,15 +80,34 @@ public class AndroidLeaderboardService implements LeaderboardService {
 
     @Override
     public void signIn() {
-        if (!configured || !initialized) {
+        signIn(null);
+    }
+
+    @Override
+    public void signIn(final Runnable onComplete) {
+        if (!configured) {
+            postToGdx(onComplete);
             return;
         }
         activity.runOnUiThread(() -> {
+            if (!initialized) {
+                initialize();
+            }
+            if (!initialized) {
+                postToGdx(onComplete);
+                return;
+            }
             try {
                 PlayGames.getGamesSignInClient(activity).signIn()
-                        .addOnFailureListener(e -> Log.w(TAG, "Play Games sign-in failed", e));
+                        .addOnCompleteListener(task -> {
+                            if (!task.isSuccessful()) {
+                                Log.w(TAG, "Play Games sign-in failed", task.getException());
+                            }
+                            postToGdx(onComplete);
+                        });
             } catch (Throwable t) {
                 Log.w(TAG, "Play Games sign-in error", t);
+                postToGdx(onComplete);
             }
         });
     }
@@ -114,6 +143,181 @@ public class AndroidLeaderboardService implements LeaderboardService {
                 Log.w(TAG, "Error submitting score to Play Games", t);
             }
         });
+    }
+
+    @Override
+    public void loadScores(final Board board, final TimeSpan span,
+                           final boolean forceReload, final LoadCallback callback) {
+        if (callback == null) {
+            return;
+        }
+        if (!configured) {
+            postResult(callback, LoadResult.notConfigured());
+            return;
+        }
+        final String leaderboardId = board == Board.FASTEST_VICTORY ? fastestVictoryId : bestDistanceId;
+        if (!hasValidLeaderboardId(leaderboardId)) {
+            postResult(callback, LoadResult.notConfigured());
+            return;
+        }
+        final int variantSpan = toVariantTimeSpan(span);
+
+        activity.runOnUiThread(() -> {
+            if (!initialized) {
+                initialize();
+            }
+            if (!initialized) {
+                postResult(callback, LoadResult.error("Play Games unavailable"));
+                return;
+            }
+            try {
+                GamesSignInClient signInClient = PlayGames.getGamesSignInClient(activity);
+                signInClient.isAuthenticated().addOnCompleteListener(authTask -> {
+                    boolean authed = authTask.isSuccessful()
+                            && authTask.getResult() != null
+                            && authTask.getResult().isAuthenticated();
+                    if (!authed) {
+                        postResult(callback, LoadResult.notSignedIn());
+                        return;
+                    }
+                    PlayGames.getPlayersClient(activity).getCurrentPlayerId()
+                            .addOnCompleteListener(idTask -> {
+                                String playerId = (idTask.isSuccessful() && idTask.getResult() != null)
+                                        ? idTask.getResult()
+                                        : null;
+                                fetchTopAndCurrentScores(leaderboardId, variantSpan, forceReload, playerId, callback);
+                            });
+                });
+            } catch (Throwable t) {
+                Log.w(TAG, "Error checking Play Games auth for leaderboard load", t);
+                postResult(callback, LoadResult.error(t.getMessage()));
+            }
+        });
+    }
+
+    private void fetchTopAndCurrentScores(final String leaderboardId, final int variantSpan,
+                                          final boolean forceReload, final String currentPlayerId,
+                                          final LoadCallback callback) {
+        try {
+            final LeaderboardsClient client = PlayGames.getLeaderboardsClient(activity);
+            client.loadTopScores(leaderboardId, variantSpan, LeaderboardVariant.COLLECTION_PUBLIC, MAX_TOP_SCORES, forceReload)
+                    .addOnCompleteListener(topTask -> {
+                        if (!topTask.isSuccessful() || topTask.getResult() == null) {
+                            Exception ex = topTask.getException();
+                            Log.w(TAG, "Failed to load top scores", ex);
+                            postResult(callback, LoadResult.error(ex != null ? ex.getMessage() : "Load failed"));
+                            return;
+                        }
+
+                        final List<ScoreEntry> entries = new ArrayList<ScoreEntry>();
+                        AnnotatedData<LeaderboardsClient.LeaderboardScores> data = topTask.getResult();
+                        LeaderboardsClient.LeaderboardScores scoresObj = data.get();
+                        if (scoresObj != null) {
+                            try {
+                                LeaderboardScoreBuffer buf = scoresObj.getScores();
+                                if (buf != null) {
+                                    int count = buf.getCount();
+                                    for (int i = 0; i < count; i++) {
+                                        LeaderboardScore ls = buf.get(i);
+                                        if (ls == null) {
+                                            continue;
+                                        }
+                                        Player holder = ls.getScoreHolder();
+                                        boolean isMe = currentPlayerId != null
+                                                && holder != null
+                                                && currentPlayerId.equals(holder.getPlayerId());
+                                        entries.add(toScoreEntry(ls, isMe));
+                                    }
+                                }
+                            } finally {
+                                scoresObj.release();
+                            }
+                        }
+
+                        // Also fetch current player's standing (works even outside top 25)
+                        client.loadCurrentPlayerLeaderboardScore(leaderboardId, variantSpan, LeaderboardVariant.COLLECTION_PUBLIC)
+                                .addOnCompleteListener(meTask -> {
+                                    ScoreEntry meEntry = null;
+                                    if (meTask.isSuccessful() && meTask.getResult() != null) {
+                                        LeaderboardScore meScore = meTask.getResult().get();
+                                        if (meScore != null) {
+                                            meEntry = toScoreEntry(meScore, true);
+                                        }
+                                    }
+                                    List<ScoreEntry> finalEntries = markCurrentPlayerFallback(entries, meEntry);
+                                    postResult(callback, LoadResult.ok(finalEntries, meEntry));
+                                });
+                    });
+        } catch (Throwable t) {
+            Log.w(TAG, "Error fetching leaderboard scores", t);
+            postResult(callback, LoadResult.error(t.getMessage()));
+        }
+    }
+
+    private static List<ScoreEntry> markCurrentPlayerFallback(List<ScoreEntry> entries, ScoreEntry meEntry) {
+        if (meEntry == null) {
+            return entries;
+        }
+        boolean anyMarked = false;
+        for (int i = 0; i < entries.size(); i++) {
+            if (entries.get(i).currentPlayer) {
+                anyMarked = true;
+                break;
+            }
+        }
+        if (anyMarked) {
+            return entries;
+        }
+        List<ScoreEntry> updated = new ArrayList<ScoreEntry>(entries.size());
+        for (int i = 0; i < entries.size(); i++) {
+            ScoreEntry e = entries.get(i);
+            boolean match = e.rank == meEntry.rank && e.rawScore == meEntry.rawScore;
+            if (match) {
+                updated.add(new ScoreEntry(e.rank, e.displayRank, e.playerName, e.rawScore, e.displayScore, true));
+            } else {
+                updated.add(e);
+            }
+        }
+        return updated;
+    }
+
+    private static ScoreEntry toScoreEntry(LeaderboardScore ls, boolean isCurrentPlayer) {
+        return new ScoreEntry(
+                ls.getRank(),
+                ls.getDisplayRank(),
+                ls.getScoreHolderDisplayName(),
+                ls.getRawScore(),
+                ls.getDisplayScore(),
+                isCurrentPlayer
+        );
+    }
+
+    private static int toVariantTimeSpan(TimeSpan span) {
+        if (span == TimeSpan.WEEKLY) {
+            return LeaderboardVariant.TIME_SPAN_WEEKLY;
+        }
+        if (span == TimeSpan.DAILY) {
+            return LeaderboardVariant.TIME_SPAN_DAILY;
+        }
+        return LeaderboardVariant.TIME_SPAN_ALL_TIME;
+    }
+
+    private static void postToGdx(final Runnable runnable) {
+        if (runnable == null) {
+            return;
+        }
+        if (Gdx.app != null) {
+            Gdx.app.postRunnable(runnable);
+        } else {
+            runnable.run();
+        }
+    }
+
+    private static void postResult(final LoadCallback callback, final LoadResult result) {
+        if (callback == null) {
+            return;
+        }
+        postToGdx(() -> callback.onResult(result));
     }
 
     @Override
