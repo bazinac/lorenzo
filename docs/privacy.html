@@ -111,7 +111,7 @@
       <img src="icon.png" alt="Lorenzo icon">
       <div>
         <h1>Privacy Policy</h1>
-        <p class="subtitle">Lorenzo: The Grunty Aeronaut (<code>com.bazinac.lorenzo</code>) &middot; Last updated: December 26, 2026</p>
+        <p class="subtitle">Lorenzo: The Grunty Aeronaut (<code>com.bazinac.lorenzo</code>) &middot; Last updated: December 29, 2026</p>
       </div>
     </header>
 
@@ -132,17 +132,19 @@
       <p>
         Game progress — including your best flight distance, unlocked countries, discovered foods in the Flight Atlas,
         sound toggle, and preferred language — is stored locally on your device using Android's standard
-        <code>SharedPreferences</code>. This local data is never sent to any developer-operated server.
+        <code>SharedPreferences</code> or iOS's standard <code>NSUserDefaults</code>. This local data is never sent to
+        any developer-operated server.
       </p>
 
-      <h3>2. Google Play Games Services (Optional)</h3>
+      <h3>2. Google Play Games Services (Optional, Android Only)</h3>
       <p>
-        If you choose to sign in with <strong>Google Play Games Services</strong>, the Game uses Google's official SDK
-        solely to authenticate your Play Games profile and submit your best Ironman flight distance (km) and fastest
-        completion time to Japan (ms) to Google Play Games leaderboards.
+        On Android, if you choose to sign in with <strong>Google Play Games Services</strong>, the Game uses Google's
+        official SDK solely to authenticate your Play Games profile and submit your best Ironman flight distance (km)
+        and fastest completion time to Japan (ms) to Google Play Games leaderboards.
       </p>
       <ul>
         <li>Signing in to Google Play Games is completely optional — the full game is playable offline without an account.</li>
+        <li>On <strong>iOS</strong>, the Game runs completely offline with no third-party SDKs and collects no data.</li>
         <li>Data handled by Google Play Games Services is encrypted in transit and governed by the
           <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Google Privacy Policy</a>.</li>
       </ul>
@@ -157,7 +159,7 @@
 
       <h3>4. Data Deletion &amp; Retention</h3>
       <ul>
-        <li><strong>Local progress:</strong> Clear app storage in your Android device settings or uninstall the Game to permanently erase all local data.</li>
+        <li><strong>Local progress:</strong> Clear app storage in your Android device settings or uninstall the Game on Android or iOS to permanently erase all local data.</li>
         <li><strong>Google Play Games leaderboard data:</strong> You can delete your Play Games profile or individual game data anytime in the Google Play Games app under <em>Settings &rarr; Delete Play Games account &amp; data</em>.</li>
       </ul>
 
@@ -184,18 +186,19 @@
       <h3>1. Data uložená lokálně v zařízení</h3>
       <p>
         Herní postup — nejlepší dolet, odemčené země, objevená jídla v Leteckém atlasu, nastavení zvuku a zvolený jazyk —
-        se ukládá pouze lokálně ve vašem zařízení prostřednictvím Android <code>SharedPreferences</code>. Tato data
-        nejsou odesílána na žádný server vývojáře.
+        se ukládá pouze lokálně ve vašem zařízení prostřednictvím Android <code>SharedPreferences</code> nebo iOS
+        <code>NSUserDefaults</code>. Tato data nejsou odesílána na žádný server vývojáře.
       </p>
 
-      <h3>2. Hry Google Play (volitelné)</h3>
+      <h3>2. Hry Google Play (volitelné, pouze Android)</h3>
       <p>
-        Pokud se rozhodnete přihlásit přes <strong>Hry Google Play (Google Play Games Services)</strong>, Hra využívá
-        oficiální SDK společnosti Google výhradně pro přihlášení k vašemu hernímu profilu a odesílání vašeho nejlepšího
-        doletu (km) a nejrychlejšího času doletu do Japonska (ms) do žebříčků.
+        Na Androidu, pokud se rozhodnete přihlásit přes <strong>Hry Google Play (Google Play Games Services)</strong>,
+        Hra využívá oficiální SDK společnosti Google výhradně pro přihlášení k vašemu hernímu profilu a odesílání
+        vašeho nejlepšího doletu (km) a nejrychlejšího času doletu do Japonska (ms) do žebříčků.
       </p>
       <ul>
         <li>Přihlášení do Her Google Play je zcela dobrovolné — celou hru lze hrát offline bez účtu.</li>
+        <li>Na <strong>iOS</strong> běží Hra zcela offline bez SDK třetích stran a neshromažďuje žádná data.</li>
         <li>Přenos dat je šifrován a řídí se
           <a href="https://policies.google.com/privacy" rel="noopener noreferrer">Zásadami ochrany soukromí Google</a>.</li>
       </ul>
@@ -209,7 +212,7 @@
 
       <h3>4. Smazání dat</h3>
       <ul>
-        <li><strong>Lokální postup:</strong> Všechna lokální data smaže vymazání úložiště aplikace v nastavení Androidu nebo odinstalování Hry.</li>
+        <li><strong>Lokální postup:</strong> Všechna lokální data smaže vymazání úložiště aplikace v nastavení Androidu nebo odinstalování Hry na Androidu či iOS.</li>
         <li><strong>Data v žebříčcích Her Google Play:</strong> Svůj profil nebo herní data můžete kdykoli smazat v aplikaci Hry Google Play v sekci <em>Nastavení &rarr; Smazat účet a data Her Google Play</em>.</li>
       </ul>
 

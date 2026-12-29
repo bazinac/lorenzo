@@ -84,10 +84,13 @@ public class CaptureIosStoreAssets extends ApplicationAdapter {
             game = new CaptureGame(createShowcasePrefs(), withGameCenter);
             game.initCapture();
 
-            // 1. iPhone 6.9" Landscape (2868 x 1320, authentic Dynamic Island corner insets)
+            // 1. iPhone 6.3" Landscape (2622 x 1206, Medium Dynamic Island)
+            captureProfile("iphone_6.3", 2622, 1206, 62, 62);
+
+            // 2. iPhone 6.9" Landscape (2868 x 1320, authentic Dynamic Island corner insets)
             captureProfile("iphone_6.9", 2868, 1320, 68, 68);
 
-            // 2. iPad 13" Landscape (2752 x 2064, native 4:3 tablet framing)
+            // 3. iPad 13" Landscape (2752 x 2064, native 4:3 tablet framing)
             captureProfile("ipad_13", 2752, 2064, 0, 0);
 
             System.out.println("ALL iOS STORE SCREENSHOTS CAPTURED SUCCESSFULLY!");
@@ -176,11 +179,12 @@ public class CaptureIosStoreAssets extends ApplicationAdapter {
             vicEn.dispose();
 
             // ============================================================
-            // CZECH (4 localized shots)
+            // CZECH (8 full localized shots)
             // ============================================================
             L10n.setCzech(true);
             game.getPrefs().setLanguage(GamePrefs.LANG_CS);
 
+            // 01: Main Menu
             MenuScreen menuCs = new MenuScreen(game);
             menuCs.show();
             menuCs.resize(w, h);
@@ -188,28 +192,49 @@ public class CaptureIosStoreAssets extends ApplicationAdapter {
             savePng(w, h, frameBuf, new File(csDir, "01_main_menu_cs.png"));
             menuCs.dispose();
 
+            // 02: Gameplay Czechia
+            captureGameplayShot(fbo, w, h, 0, 101L, 140, new File(csDir, "02_gameplay_czechia_cs.png"));
+
+            // 03: Gameplay Turkey
+            captureGameplayShot(fbo, w, h, 2, 202L, 110, new File(csDir, "03_gameplay_turkey_cs.png"));
+
+            // 04: Gameplay Japan
+            captureGameplayShot(fbo, w, h, 9, 909L, 117, new File(csDir, "04_gameplay_japan_cs.png"));
+
+            // 05: Flight Atlas Map
             AlmanacScreen atlasCs = new AlmanacScreen(game);
             atlasCs.show();
             atlasCs.resize(w, h);
             stepScreen(fbo, w, h, atlasCs, 0.9f, DT);
             renderScreen(fbo, w, h, atlasCs, DT);
-            savePng(w, h, frameBuf, new File(csDir, "02_flight_atlas_map_cs.png"));
+            savePng(w, h, frameBuf, new File(csDir, "05_flight_atlas_map_cs.png"));
             atlasCs.dispose();
 
+            // 06: Story Intro Journey beat
+            IntroScreen storyCs = new IntroScreen(game, IntroScreen.Mode.STORY_ONLY);
+            storyCs.show();
+            storyCs.resize(w, h);
+            stepScreen(fbo, w, h, storyCs, 27.2f, 0.1f);
+            renderScreen(fbo, w, h, storyCs, DT);
+            savePng(w, h, frameBuf, new File(csDir, "06_story_journey_cs.png"));
+            storyCs.dispose();
+
+            // 07: How To Play 3-card Tutorial
             IntroScreen tutCs = new IntroScreen(game, IntroScreen.Mode.TUTORIAL_ONLY);
             tutCs.show();
             tutCs.resize(w, h);
             stepScreen(fbo, w, h, tutCs, 0.85f, DT);
             renderScreen(fbo, w, h, tutCs, DT);
-            savePng(w, h, frameBuf, new File(csDir, "03_how_to_play_cs.png"));
+            savePng(w, h, frameBuf, new File(csDir, "07_how_to_play_cs.png"));
             tutCs.dispose();
 
+            // 08: Japan Victory Screen
             VictoryScreen vicCs = new VictoryScreen(game, demoStats);
             vicCs.show();
             vicCs.resize(w, h);
             stepScreen(fbo, w, h, vicCs, 2.2f, DT);
             renderScreen(fbo, w, h, vicCs, DT);
-            savePng(w, h, frameBuf, new File(csDir, "04_victory_japan_cs.png"));
+            savePng(w, h, frameBuf, new File(csDir, "08_victory_japan_cs.png"));
             vicCs.dispose();
         } finally {
             fbo.dispose();

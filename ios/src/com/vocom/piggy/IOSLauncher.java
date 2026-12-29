@@ -2,6 +2,7 @@ package com.vocom.piggy;
 
 import org.robovm.apple.foundation.NSAutoreleasePool;
 import org.robovm.apple.uikit.UIApplication;
+import org.robovm.apple.uikit.UIRectEdge;
 
 import com.badlogic.gdx.backends.iosrobovm.IOSApplication;
 import com.badlogic.gdx.backends.iosrobovm.IOSApplicationConfiguration;
@@ -12,6 +13,16 @@ public class IOSLauncher extends IOSApplication.Delegate {
     @Override
     protected IOSApplication createApplication() {
         IOSApplicationConfiguration config = new IOSApplicationConfiguration();
+        config.orientationLandscape = true;
+        config.orientationPortrait = false;
+        config.preventScreenDimming = true;
+        config.statusBarVisible = false;
+        config.hideHomeIndicator = true;
+        config.screenEdgesDeferringSystemGestures = UIRectEdge.All;
+        config.useAccelerometer = false;
+        config.useCompass = false;
+        config.useHaptics = false;
+        config.preferredFramesPerSecond = 60;
         return new IOSApplication(new LorenzoGame(), config);
     }
 

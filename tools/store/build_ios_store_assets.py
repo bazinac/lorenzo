@@ -25,6 +25,8 @@ RES = ROOT / "android" / "res"
 IOS_OUT = ROOT / "store_assets" / "ios"
 
 EXPECTED_SIZES = {
+    "iphone_6.3_en": (2622, 1206),
+    "iphone_6.3_cs": (2622, 1206),
     "iphone_6.9_en": (2868, 1320),
     "iphone_6.9_cs": (2868, 1320),
     "ipad_13_en": (2752, 2064),

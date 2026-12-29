@@ -17,6 +17,23 @@ dependencies {
     implementation "com.badlogicgames.gdx:gdx-platform:$gdxVersion:natives-ios"
 }
 
+def signIdentity = (project.findProperty('robovm.iosSignIdentity')
+        ?: System.getenv('LORENZO_IOS_SIGN_IDENTITY')
+        ?: '').toString().trim()
+def provisioningProfile = (project.findProperty('robovm.iosProvisioningProfile')
+        ?: System.getenv('LORENZO_IOS_PROVISIONING_PROFILE')
+        ?: '').toString().trim()
+def skipSigning = (project.findProperty('robovm.iosSkipSigning')
+        ?: System.getenv('LORENZO_IOS_SKIP_SIGNING')
+        ?: '').toString().trim()
+
 robovm {
-    iosSignIdentity = '-'
+    if (skipSigning.equalsIgnoreCase('true')) {
+        iosSkipSigning = true
+    } else if (!signIdentity.isEmpty()) {
+        iosSignIdentity = signIdentity
+    }
+    if (!provisioningProfile.isEmpty()) {
+        iosProvisioningProfile = provisioningProfile
+    }
 }
