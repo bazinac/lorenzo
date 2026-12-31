@@ -210,6 +210,34 @@
       letter-spacing: -0.015em;
       color: #ffffff;
     }
+    .store-badge.coming-soon {
+      position: relative;
+      border-color: rgba(148, 179, 232, 0.36);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
+      opacity: 0.78;
+      cursor: default;
+    }
+    .store-badge.coming-soon:hover {
+      border-color: rgba(148, 179, 232, 0.36);
+      transform: none;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.36);
+    }
+    .soon-tag {
+      position: absolute;
+      top: -11px;
+      right: 12px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #101c36;
+      border: 1px solid var(--gold);
+      color: var(--gold);
+      font-size: 0.65rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+    }
     .features {
       display: flex;
       flex-wrap: wrap;
@@ -350,20 +378,20 @@
           </span>
         </a>
 
-        <a class="store-badge"
-           id="badge-appstore"
-           href="https://apps.apple.com/app/id6853858979"
-           target="_blank"
-           rel="noopener noreferrer"
-           aria-label="Download on the App Store">
+        <!-- Re-enable live link once approved: https://apps.apple.com/app/id6853858979 -->
+        <div class="store-badge coming-soon"
+             id="badge-appstore"
+             role="note"
+             aria-label="App Store — Coming soon (in review)">
+          <span class="soon-tag" data-i18n="soonTag">Coming soon</span>
           <svg width="28" height="32" viewBox="0 0 24 28" fill="currentColor" aria-hidden="true">
             <path d="M19.66 14.84c-.03-2.96 2.42-4.38 2.53-4.45-1.38-2.02-3.53-2.29-4.29-2.32-1.82-.19-3.56 1.08-4.49 1.08-.92 0-2.35-1.05-3.87-1.02-1.99.03-3.82 1.16-4.85 2.94-2.07 3.59-.53 8.9 1.48 11.81.98 1.42 2.15 3.01 3.69 2.95 1.48-.06 2.04-.95 3.83-.95 1.79 0 2.3.95 3.87.92 1.6-.03 2.61-1.45 3.59-2.88 1.13-1.65 1.6-3.25 1.63-3.33-.04-.02-3.1-1.19-3.12-4.75zM16.71 6.13c.82-.99 1.37-2.37 1.22-3.75-1.18.05-2.61.79-3.45 1.78-.75.87-1.42 2.28-1.24 3.62 1.32.1 2.66-.67 3.47-1.65z"/>
           </svg>
           <span class="badge-text">
-            <span class="badge-small" data-i18n="appStoreSmall">Download on the</span>
+            <span class="badge-small" data-i18n="appStoreSmall">In App Review</span>
             <span class="badge-large">App Store</span>
           </span>
-        </a>
+        </div>
       </div>
     </div>
 
@@ -411,8 +439,9 @@
           badgesLabel: 'Download Lorenzo: The Grunty Aeronaut',
           playSmall: 'Get it on',
           playAria: 'Get it on Google Play',
-          appStoreSmall: 'Download on the',
-          appStoreAria: 'Download on the App Store',
+          soonTag: 'Coming soon',
+          appStoreSmall: 'In App Review',
+          appStoreAria: 'App Store — Coming soon (in review)',
           chipCountries: '10 Countries',
           chipFoods: 'Tons of Grub',
           chipNoAds: 'No Ads',
@@ -431,8 +460,9 @@
           badgesLabel: 'Stáhnout Lorenzo: chrochtající vzduchoplavec',
           playSmall: 'Nyní na',
           playAria: 'Nyní na Google Play',
-          appStoreSmall: 'Stáhnout v',
-          appStoreAria: 'Stáhnout v App Store',
+          soonTag: 'Již brzy',
+          appStoreSmall: 'Čeká na schválení',
+          appStoreAria: 'App Store — Již brzy (čeká na schválení)',
           chipCountries: '10 zemí',
           chipFoods: 'Spousta žrádla',
           chipNoAds: 'Bez reklam',
