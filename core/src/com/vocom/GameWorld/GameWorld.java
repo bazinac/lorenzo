@@ -23,6 +23,7 @@ import com.vocom.Journey.JourneyConfig;
 import com.vocom.Journey.RunStats;
 import com.vocom.Journey.SpecialEffectType;
 import com.vocom.Lorenzo.LorenzoGame;
+import com.vocom.Screens.LeaderboardScreen;
 import com.vocom.Screens.MenuScreen;
 import com.vocom.Screens.VictoryScreen;
 
@@ -49,6 +50,7 @@ public class GameWorld {
     private final GamePrefs prefs;
     private final LeaderboardService leaderboard;
     private final Runnable onReturnToMenu;
+    private final Runnable onOpenLeaderboards;
     private final VictoryListener onVictory;
     private final int startCountryIndex;
 
@@ -131,28 +133,40 @@ public class GameWorld {
                     }
                 },
                 startCountryIndex,
-                game.getLeaderboardService()
+                game.getLeaderboardService(),
+                new Runnable() {
+                    @Override
+                    public void run() {
+                        game.setScreen(new LeaderboardScreen(game, true));
+                    }
+                }
         );
     }
 
     public GameWorld(int gameWidth, int gameHeight, GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu) {
-        this(gameWidth, gameHeight, JourneyConfig.createDefault(), new Random(42L), sound, prefs, onReturnToMenu, null, 0, LeaderboardService.NOOP);
+        this(gameWidth, gameHeight, JourneyConfig.createDefault(), new Random(42L), sound, prefs, onReturnToMenu, null, 0, LeaderboardService.NOOP, null);
     }
 
     public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
                      GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory) {
-        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, 0, LeaderboardService.NOOP);
+        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, 0, LeaderboardService.NOOP, null);
     }
 
     public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
                      GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory,
                      int startCountryIndex) {
-        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, startCountryIndex, LeaderboardService.NOOP);
+        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, startCountryIndex, LeaderboardService.NOOP, null);
     }
 
     public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
                      GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory,
                      int startCountryIndex, LeaderboardService leaderboard) {
+        this(gameWidth, gameHeight, journey, rng, sound, prefs, onReturnToMenu, onVictory, startCountryIndex, leaderboard, null);
+    }
+
+    public GameWorld(int gameWidth, int gameHeight, JourneyConfig journey, Random rng,
+                     GameAudio sound, GamePrefs prefs, Runnable onReturnToMenu, VictoryListener onVictory,
+                     int startCountryIndex, LeaderboardService leaderboard, Runnable onOpenLeaderboards) {
         this.gameHeight = gameHeight;
         this.gameWidth = gameWidth;
         this.journey = journey;
@@ -160,6 +174,7 @@ public class GameWorld {
         this.prefs = prefs;
         this.leaderboard = leaderboard != null ? leaderboard : LeaderboardService.NOOP;
         this.onReturnToMenu = onReturnToMenu;
+        this.onOpenLeaderboards = onOpenLeaderboards;
         this.onVictory = onVictory;
         this.startCountryIndex = Math.max(0, Math.min(journey.getCountryCount() - 1, startCountryIndex));
         this.currentCountryIndex = this.startCountryIndex;
@@ -602,8 +617,10 @@ public class GameWorld {
             prefs.setFurthestCountry(journey.getCountryCount() - 1);
             prefs.setFurthestFloor(JourneyConfig.TOTAL_FLOORS);
             prefs.incrementVictories();
+            long durationMs = Math.max(1L, Math.round(runElapsedSeconds * 1000.0));
+            prefs.recordVictoryTimeMs(durationMs);
             leaderboard.submitDistanceKm(km);
-            leaderboard.submitVictoryTimeMs(Math.max(1L, Math.round(runElapsedSeconds * 1000.0)));
+            leaderboard.submitVictoryTimeMs(durationMs);
         }
 
         if (onVictory != null) {
@@ -742,7 +759,25 @@ public class GameWorld {
         scroller.resetScrollSpeedForAll();
     }
 
+    public boolean isLeaderboardSupported() {
+        return leaderboard.isSupported();
+    }
+
     public void returnToMenu() {
+        cleanupBeforeLeavingScreen();
+        if (onReturnToMenu != null) {
+            onReturnToMenu.run();
+        }
+    }
+
+    public void openLeaderboards() {
+        cleanupBeforeLeavingScreen();
+        if (onOpenLeaderboards != null) {
+            onOpenLeaderboards.run();
+        }
+    }
+
+    private void cleanupBeforeLeavingScreen() {
         specialTimer = 0f;
         specialTriggered = false;
         spicyRescueAvailable = false;
@@ -753,9 +788,6 @@ public class GameWorld {
         scroller.setPlatformWidthMultiplier(1f);
         prefs.flushIfDirty();
         sound.stopAllMusic();
-        if (onReturnToMenu != null) {
-            onReturnToMenu.run();
-        }
     }
 
     private void clearAllSpecialEffects() {

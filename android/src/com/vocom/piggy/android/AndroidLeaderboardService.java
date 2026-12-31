@@ -2,6 +2,7 @@ package com.vocom.piggy.android;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import android.app.Activity;
 import android.content.Intent;
@@ -36,7 +37,11 @@ public class AndroidLeaderboardService implements LeaderboardService {
     private final String bestDistanceId;
     private final String fastestVictoryId;
     private final boolean configured;
+    private final Object pendingLock = new Object();
     private boolean initialized = false;
+    private int pendingDistanceKm = 0;
+    private long pendingVictoryTimeMs = 0L;
+    private volatile boolean needsFreshLoad = false;
 
     public AndroidLeaderboardService(Activity activity) {
         this.activity = activity;
@@ -61,6 +66,9 @@ public class AndroidLeaderboardService implements LeaderboardService {
                         && task.getResult() != null
                         && task.getResult().isAuthenticated();
                 Log.i(TAG, "Play Games initial auth status: " + authed);
+                if (authed) {
+                    flushPendingScores(null);
+                }
             });
         } catch (Throwable t) {
             initialized = false;
@@ -100,10 +108,17 @@ public class AndroidLeaderboardService implements LeaderboardService {
             try {
                 PlayGames.getGamesSignInClient(activity).signIn()
                         .addOnCompleteListener(task -> {
+                            boolean authed = task.isSuccessful()
+                                    && task.getResult() != null
+                                    && task.getResult().isAuthenticated();
                             if (!task.isSuccessful()) {
                                 Log.w(TAG, "Play Games sign-in failed", task.getException());
                             }
-                            postToGdx(onComplete);
+                            if (authed) {
+                                flushPendingScores(onComplete);
+                            } else {
+                                postToGdx(onComplete);
+                            }
                         });
             } catch (Throwable t) {
                 Log.w(TAG, "Play Games sign-in error", t);
@@ -114,35 +129,118 @@ public class AndroidLeaderboardService implements LeaderboardService {
 
     @Override
     public void submitDistanceKm(final int distanceKm) {
-        if (distanceKm <= 0 || !configured || !initialized || !hasValidLeaderboardId(bestDistanceId)) {
+        if (distanceKm <= 0 || !configured || !hasValidLeaderboardId(bestDistanceId)) {
             return;
         }
-        submitScoreIfAuthenticated(bestDistanceId, distanceKm);
+        synchronized (pendingLock) {
+            if (distanceKm > pendingDistanceKm) {
+                pendingDistanceKm = distanceKm;
+            }
+        }
+        needsFreshLoad = true;
+        if (!initialized) {
+            return;
+        }
+        submitScoreIfAuthenticated(bestDistanceId, distanceKm, true, null);
     }
 
     @Override
     public void submitVictoryTimeMs(final long durationMs) {
-        if (durationMs <= 0L || !configured || !initialized || !hasValidLeaderboardId(fastestVictoryId)) {
+        if (durationMs <= 0L || !configured || !hasValidLeaderboardId(fastestVictoryId)) {
             return;
         }
-        submitScoreIfAuthenticated(fastestVictoryId, durationMs);
+        synchronized (pendingLock) {
+            if (pendingVictoryTimeMs <= 0L || durationMs < pendingVictoryTimeMs) {
+                pendingVictoryTimeMs = durationMs;
+            }
+        }
+        needsFreshLoad = true;
+        if (!initialized) {
+            return;
+        }
+        submitScoreIfAuthenticated(fastestVictoryId, durationMs, false, null);
     }
 
-    private void submitScoreIfAuthenticated(final String leaderboardId, final long score) {
+    private void flushPendingScores(final Runnable onComplete) {
+        final int dist;
+        final long victoryMs;
+        synchronized (pendingLock) {
+            dist = hasValidLeaderboardId(bestDistanceId) ? pendingDistanceKm : 0;
+            victoryMs = hasValidLeaderboardId(fastestVictoryId) ? pendingVictoryTimeMs : 0L;
+        }
+        int total = (dist > 0 ? 1 : 0) + (victoryMs > 0L ? 1 : 0);
+        if (total == 0) {
+            postToGdx(onComplete);
+            return;
+        }
+        final AtomicInteger remaining = new AtomicInteger(total);
+        Runnable doneOne = () -> {
+            if (remaining.decrementAndGet() == 0) {
+                postToGdx(onComplete);
+            }
+        };
+        if (dist > 0) {
+            submitScoreIfAuthenticated(bestDistanceId, dist, true, doneOne);
+        }
+        if (victoryMs > 0L) {
+            submitScoreIfAuthenticated(fastestVictoryId, victoryMs, false, doneOne);
+        }
+    }
+
+    private void submitScoreIfAuthenticated(final String leaderboardId, final long score,
+                                            final boolean isDistance, final Runnable onDone) {
         activity.runOnUiThread(() -> {
             try {
                 PlayGames.getGamesSignInClient(activity).isAuthenticated()
                         .addOnSuccessListener(result -> {
-                            if (result != null && result.isAuthenticated()) {
-                                LeaderboardsClient client = PlayGames.getLeaderboardsClient(activity);
-                                client.submitScore(leaderboardId, score);
+                            if (result == null || !result.isAuthenticated()) {
+                                if (onDone != null) {
+                                    onDone.run();
+                                }
+                                return;
                             }
+                            LeaderboardsClient client = PlayGames.getLeaderboardsClient(activity);
+                            client.submitScoreImmediate(leaderboardId, score)
+                                    .addOnSuccessListener(data -> {
+                                        Log.i(TAG, "Submitted score " + score + " to " + leaderboardId);
+                                        clearPendingIfSatisfied(score, isDistance);
+                                        needsFreshLoad = true;
+                                    })
+                                    .addOnFailureListener(e ->
+                                            Log.w(TAG, "submitScoreImmediate failed for " + leaderboardId + " score=" + score, e))
+                                    .addOnCompleteListener(t -> {
+                                        if (onDone != null) {
+                                            onDone.run();
+                                        }
+                                    });
                         })
-                        .addOnFailureListener(e -> Log.w(TAG, "Could not verify Play Games auth for score submit", e));
+                        .addOnFailureListener(e -> {
+                            Log.w(TAG, "Could not verify Play Games auth for score submit", e);
+                            if (onDone != null) {
+                                onDone.run();
+                            }
+                        });
             } catch (Throwable t) {
                 Log.w(TAG, "Error submitting score to Play Games", t);
+                if (onDone != null) {
+                    onDone.run();
+                }
             }
         });
+    }
+
+    private void clearPendingIfSatisfied(long submittedScore, boolean isDistance) {
+        synchronized (pendingLock) {
+            if (isDistance) {
+                if (pendingDistanceKm <= submittedScore) {
+                    pendingDistanceKm = 0;
+                }
+            } else {
+                if (pendingVictoryTimeMs > 0L && pendingVictoryTimeMs >= submittedScore) {
+                    pendingVictoryTimeMs = 0L;
+                }
+            }
+        }
     }
 
     @Override
@@ -161,6 +259,8 @@ public class AndroidLeaderboardService implements LeaderboardService {
             return;
         }
         final int variantSpan = toVariantTimeSpan(span);
+        final boolean effectiveForceReload = forceReload || needsFreshLoad;
+        needsFreshLoad = false;
 
         activity.runOnUiThread(() -> {
             if (!initialized) {
@@ -185,7 +285,7 @@ public class AndroidLeaderboardService implements LeaderboardService {
                                 String playerId = (idTask.isSuccessful() && idTask.getResult() != null)
                                         ? idTask.getResult()
                                         : null;
-                                fetchTopAndCurrentScores(leaderboardId, variantSpan, forceReload, playerId, callback);
+                                fetchTopAndCurrentScores(leaderboardId, variantSpan, effectiveForceReload, playerId, callback);
                             });
                 });
             } catch (Throwable t) {
@@ -210,6 +310,7 @@ public class AndroidLeaderboardService implements LeaderboardService {
                         }
 
                         final List<ScoreEntry> entries = new ArrayList<ScoreEntry>();
+                        ScoreEntry matchedMeInTop = null;
                         AnnotatedData<LeaderboardsClient.LeaderboardScores> data = topTask.getResult();
                         LeaderboardsClient.LeaderboardScores scoresObj = data.get();
                         if (scoresObj != null) {
@@ -226,7 +327,11 @@ public class AndroidLeaderboardService implements LeaderboardService {
                                         boolean isMe = currentPlayerId != null
                                                 && holder != null
                                                 && currentPlayerId.equals(holder.getPlayerId());
-                                        entries.add(toScoreEntry(ls, isMe));
+                                        ScoreEntry entry = toScoreEntry(ls, isMe);
+                                        entries.add(entry);
+                                        if (isMe && matchedMeInTop == null) {
+                                            matchedMeInTop = entry;
+                                        }
                                     }
                                 }
                             } finally {
@@ -234,14 +339,43 @@ public class AndroidLeaderboardService implements LeaderboardService {
                             }
                         }
 
-                        // Also fetch current player's standing (works even outside top 25)
-                        client.loadCurrentPlayerLeaderboardScore(leaderboardId, variantSpan, LeaderboardVariant.COLLECTION_PUBLIC)
+                        // Skip redundant second API call when current player is already in top scores
+                        if (matchedMeInTop != null) {
+                            postResult(callback, LoadResult.ok(entries, matchedMeInTop));
+                            return;
+                        }
+
+                        // Fallback for players outside top 25 using loadPlayerCenteredScores (more reliable than loadCurrentPlayerLeaderboardScore)
+                        client.loadPlayerCenteredScores(leaderboardId, variantSpan, LeaderboardVariant.COLLECTION_PUBLIC, 1, forceReload)
                                 .addOnCompleteListener(meTask -> {
                                     ScoreEntry meEntry = null;
-                                    if (meTask.isSuccessful() && meTask.getResult() != null) {
-                                        LeaderboardScore meScore = meTask.getResult().get();
-                                        if (meScore != null) {
-                                            meEntry = toScoreEntry(meScore, true);
+                                    if (!meTask.isSuccessful()) {
+                                        Log.w(TAG, "Failed to load player-centered score", meTask.getException());
+                                    } else if (meTask.getResult() != null) {
+                                        LeaderboardsClient.LeaderboardScores meScores = meTask.getResult().get();
+                                        if (meScores != null) {
+                                            try {
+                                                LeaderboardScoreBuffer buf = meScores.getScores();
+                                                if (buf != null) {
+                                                    int count = buf.getCount();
+                                                    for (int i = 0; i < count; i++) {
+                                                        LeaderboardScore ls = buf.get(i);
+                                                        if (ls == null) {
+                                                            continue;
+                                                        }
+                                                        Player holder = ls.getScoreHolder();
+                                                        boolean isMe = currentPlayerId != null
+                                                                && holder != null
+                                                                && currentPlayerId.equals(holder.getPlayerId());
+                                                        if (isMe || (currentPlayerId == null && count == 1)) {
+                                                            meEntry = toScoreEntry(ls, true);
+                                                            break;
+                                                        }
+                                                    }
+                                                }
+                                            } finally {
+                                                meScores.release();
+                                            }
                                         }
                                     }
                                     List<ScoreEntry> finalEntries = markCurrentPlayerFallback(entries, meEntry);
@@ -322,6 +456,15 @@ public class AndroidLeaderboardService implements LeaderboardService {
 
     @Override
     public void showLeaderboards() {
+        showLeaderboardInternal(null);
+    }
+
+    @Override
+    public void showLeaderboard(final Board board) {
+        showLeaderboardInternal(board);
+    }
+
+    private void showLeaderboardInternal(final Board board) {
         activity.runOnUiThread(() -> {
             if (!configured) {
                 Toast.makeText(activity, "Play Games leaderboards not configured yet", Toast.LENGTH_SHORT).show();
@@ -341,14 +484,14 @@ public class AndroidLeaderboardService implements LeaderboardService {
                             && authTask.getResult() != null
                             && authTask.getResult().isAuthenticated();
                     if (authed) {
-                        openAllLeaderboardsIntent();
+                        openLeaderboardOrAllIntent(board);
                     } else {
                         signInClient.signIn().addOnCompleteListener(signTask -> {
                             boolean nowAuthed = signTask.isSuccessful()
                                     && signTask.getResult() != null
                                     && signTask.getResult().isAuthenticated();
                             if (nowAuthed) {
-                                openAllLeaderboardsIntent();
+                                openLeaderboardOrAllIntent(board);
                             } else {
                                 Toast.makeText(activity, "Sign in to Play Games to view leaderboards", Toast.LENGTH_SHORT).show();
                             }
@@ -360,6 +503,36 @@ public class AndroidLeaderboardService implements LeaderboardService {
                 Toast.makeText(activity, "Leaderboards unavailable right now", Toast.LENGTH_SHORT).show();
             }
         });
+    }
+
+    private void openLeaderboardOrAllIntent(final Board board) {
+        if (board == null) {
+            openAllLeaderboardsIntent();
+            return;
+        }
+        final String leaderboardId = board == Board.FASTEST_VICTORY ? fastestVictoryId : bestDistanceId;
+        if (!hasValidLeaderboardId(leaderboardId)) {
+            openAllLeaderboardsIntent();
+            return;
+        }
+        try {
+            PlayGames.getLeaderboardsClient(activity).getLeaderboardIntent(leaderboardId)
+                    .addOnSuccessListener((Intent intent) -> {
+                        try {
+                            activity.startActivityForResult(intent, RC_LEADERBOARD_UI);
+                        } catch (Throwable t) {
+                            Log.w(TAG, "Could not launch leaderboard activity for " + leaderboardId, t);
+                            openAllLeaderboardsIntent();
+                        }
+                    })
+                    .addOnFailureListener(e -> {
+                        Log.w(TAG, "Failed to load leaderboard intent for " + leaderboardId, e);
+                        openAllLeaderboardsIntent();
+                    });
+        } catch (Throwable t) {
+            Log.w(TAG, "Error requesting leaderboard intent for " + leaderboardId, t);
+            openAllLeaderboardsIntent();
+        }
     }
 
     private void openAllLeaderboardsIntent() {

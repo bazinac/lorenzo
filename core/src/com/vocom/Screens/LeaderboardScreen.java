@@ -1,5 +1,6 @@
 package com.vocom.Screens;
 
+import java.text.Normalizer;
 import java.util.List;
 import java.util.Locale;
 
@@ -47,12 +48,12 @@ public class LeaderboardScreen implements Screen {
     private static final float FILTER_Y = 74f;
     private static final float FILTER_H = 48f;
     private static final float CARD_Y = 132f;
-    private static final float CARD_H = 414f;
-    private static final float COL_HDR_H = 40f;
-    private static final float ROW_H = 50f;
-    private static final float STANDING_Y = 556f;
-    private static final float STANDING_H = 58f;
-    private static final float NAV_BTN_Y = 644f;
+    private static final float CARD_H = 406f;
+    private static final float COL_HDR_H = 38f;
+    private static final float ROW_H = 49f;
+    private static final float STANDING_Y = 548f;
+    private static final float STANDING_H = 76f;
+    private static final float NAV_BTN_Y = 640f;
     private static final float NAV_BTN_H = 56f;
     private static final float SWIPE_THRESHOLD = 70f;
 
@@ -73,6 +74,7 @@ public class LeaderboardScreen implements Screen {
 
     private Button backButton;
     private Button refreshButton;
+    private Button playGamesButton;
     private Button prevButton;
     private Button nextButton;
     private Button actionButton;
@@ -82,12 +84,15 @@ public class LeaderboardScreen implements Screen {
     private final Rectangle spanAllRect = new Rectangle();
     private final Rectangle spanWeekRect = new Rectangle();
     private final Rectangle spanTodayRect = new Rectangle();
+    private final Rectangle standingStripRect = new Rectangle();
+    private final Rectangle publicProfileCtaRect = new Rectangle();
 
     private Board selectedBoard = Board.BEST_DISTANCE;
     private TimeSpan selectedSpan = TimeSpan.ALL_TIME;
     private LoadResult currentResult = null;
     private boolean loading = false;
     private boolean signingIn = false;
+    private boolean pendingRefreshOnResume = false;
     private int requestGeneration = 0;
     private int page = 0;
 
@@ -101,6 +106,10 @@ public class LeaderboardScreen implements Screen {
     private float dragStartX = 0f;
 
     public LeaderboardScreen(LorenzoGame game) {
+        this(game, false);
+    }
+
+    public LeaderboardScreen(LorenzoGame game, boolean forceReloadOnOpen) {
         this.game = game;
         this.assets = game.getAssets();
         this.prefs = game.getPrefs();
@@ -163,7 +172,7 @@ public class LeaderboardScreen implements Screen {
             }
         });
 
-        loadScores(false);
+        loadScores(forceReloadOnOpen);
     }
 
     public static String formatDistanceKm(long km) {
@@ -207,14 +216,14 @@ public class LeaderboardScreen implements Screen {
             for (int i = 0; i < raw.length(); i++) {
                 char c = raw.charAt(i);
                 if (isRenderableChar(c)) {
-                    if (c == ' ') {
-                        if (sb.length() > 0 && !prevSpace) {
-                            sb.append(' ');
-                            prevSpace = true;
+                    prevSpace = appendSanitizedChar(sb, c, prevSpace);
+                } else {
+                    String decomposed = Normalizer.normalize(String.valueOf(c), Normalizer.Form.NFD);
+                    for (int j = 0; j < decomposed.length(); j++) {
+                        char dc = decomposed.charAt(j);
+                        if (isRenderableChar(dc)) {
+                            prevSpace = appendSanitizedChar(sb, dc, prevSpace);
                         }
-                    } else {
-                        sb.append(c);
-                        prevSpace = false;
                     }
                 }
             }
@@ -224,6 +233,18 @@ public class LeaderboardScreen implements Screen {
             return L10n.tf("lb.player_fallback_fmt", Math.max(1L, rank));
         }
         return cleaned;
+    }
+
+    private static boolean appendSanitizedChar(StringBuilder sb, char c, boolean prevSpace) {
+        if (c == ' ') {
+            if (sb.length() > 0 && !prevSpace) {
+                sb.append(' ');
+                return true;
+            }
+            return prevSpace;
+        }
+        sb.append(c);
+        return false;
     }
 
     private static boolean isRenderableChar(char c) {
@@ -271,19 +292,51 @@ public class LeaderboardScreen implements Screen {
         spanWeekRect.set(spanStartX + spanW + gap, FILTER_Y, spanW, FILTER_H);
         spanTodayRect.set(spanStartX + 2f * (spanW + gap), FILTER_Y, spanW, FILTER_H);
 
+        standingStripRect.set(marginL, STANDING_Y, usableW, STANDING_H);
+        float ctaW = Math.min(254f, usableW * 0.30f);
+        float ctaH = 48f;
+        publicProfileCtaRect.set(rightEdge - ctaW - 14f, STANDING_Y + (STANDING_H - ctaH) * 0.5f, ctaW, ctaH);
+
         // Bottom nav buttons (matching AlmanacScreen)
+        boolean showPlayGames = leaderboard.isSupported();
+        float backW = showPlayGames ? 152f : 176f;
+        float refreshW = showPlayGames ? 164f : 176f;
+        float playGamesW = 196f;
+        float navGap = 16f;
+        float refreshX;
+        float playGamesX = 0f;
+        if (showPlayGames) {
+            float centerStart = marginL + backW + navGap;
+            float centerEnd = rightEdge - 300f - navGap;
+            float groupW = refreshW + navGap + playGamesW;
+            refreshX = centerStart + Math.max(0f, (centerEnd - centerStart - groupW) * 0.5f);
+            playGamesX = refreshX + refreshW + navGap;
+        } else {
+            refreshX = marginL + (usableW - refreshW) * 0.5f;
+        }
+
         if (backButton == null) {
-            backButton = new Button(marginL, NAV_BTN_Y, 176f, NAV_BTN_H, assets.buttonUp, assets.buttonDown);
-            refreshButton = new Button(marginL + (usableW - 176f) * 0.5f, NAV_BTN_Y, 176f, NAV_BTN_H, assets.buttonUp, assets.buttonDown);
+            backButton = new Button(marginL, NAV_BTN_Y, backW, NAV_BTN_H, assets.buttonUp, assets.buttonDown);
+            refreshButton = new Button(refreshX, NAV_BTN_Y, refreshW, NAV_BTN_H, assets.buttonUp, assets.buttonDown);
             prevButton = new Button(rightEdge - 300f, NAV_BTN_Y, 144f, NAV_BTN_H, assets.buttonUp, assets.buttonDown);
             nextButton = new Button(rightEdge - 144f, NAV_BTN_Y, 144f, NAV_BTN_H, assets.buttonUp, assets.buttonDown);
             actionButton = new Button(marginL + (usableW - 230f) * 0.5f, 392f, 230f, 58f, assets.buttonUp, assets.buttonDown);
         } else {
-            backButton.setBounds(marginL, NAV_BTN_Y, 176f, NAV_BTN_H);
-            refreshButton.setBounds(marginL + (usableW - 176f) * 0.5f, NAV_BTN_Y, 176f, NAV_BTN_H);
+            backButton.setBounds(marginL, NAV_BTN_Y, backW, NAV_BTN_H);
+            refreshButton.setBounds(refreshX, NAV_BTN_Y, refreshW, NAV_BTN_H);
             prevButton.setBounds(rightEdge - 300f, NAV_BTN_Y, 144f, NAV_BTN_H);
             nextButton.setBounds(rightEdge - 144f, NAV_BTN_Y, 144f, NAV_BTN_H);
             actionButton.setBounds(marginL + (usableW - 230f) * 0.5f, 392f, 230f, 58f);
+        }
+
+        if (showPlayGames) {
+            if (playGamesButton == null) {
+                playGamesButton = new Button(playGamesX, NAV_BTN_Y, playGamesW, NAV_BTN_H, assets.buttonUp, assets.buttonDown);
+            } else {
+                playGamesButton.setBounds(playGamesX, NAV_BTN_Y, playGamesW, NAV_BTN_H);
+            }
+        } else {
+            playGamesButton = null;
         }
     }
 
@@ -319,6 +372,30 @@ public class LeaderboardScreen implements Screen {
         });
     }
 
+    private void syncLocalBestScores(boolean forceAll) {
+        int localDist = prefs.getHighScore();
+        long localTime = prefs.getBestVictoryTimeMs();
+        ScoreEntry me = (currentResult != null && currentResult.status == LoadResult.Status.OK)
+                ? currentResult.currentPlayerScore
+                : null;
+        if (localDist > 0) {
+            boolean shouldSubmitDist = forceAll
+                    || me == null
+                    || (selectedBoard == Board.BEST_DISTANCE && me.rawScore < localDist);
+            if (shouldSubmitDist) {
+                leaderboard.submitDistanceKm(localDist);
+            }
+        }
+        if (localTime > 0L) {
+            boolean shouldSubmitTime = forceAll
+                    || me == null
+                    || (selectedBoard == Board.FASTEST_VICTORY && me.rawScore > localTime);
+            if (shouldSubmitTime) {
+                leaderboard.submitVictoryTimeMs(localTime);
+            }
+        }
+    }
+
     private void triggerSignIn() {
         if (signingIn) {
             return;
@@ -326,6 +403,7 @@ public class LeaderboardScreen implements Screen {
         signingIn = true;
         loading = true;
         final int gen = ++requestGeneration;
+        syncLocalBestScores(true);
         leaderboard.signIn(new Runnable() {
             @Override
             public void run() {
@@ -363,6 +441,39 @@ public class LeaderboardScreen implements Screen {
         }
     }
 
+    private boolean hasCurrentPlayerInTopScores() {
+        if (currentResult == null || currentResult.topScores == null) {
+            return false;
+        }
+        for (int i = 0; i < currentResult.topScores.size(); i++) {
+            if (currentResult.topScores.get(i).currentPlayer) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    boolean shouldShowPublicProfilePrompt() {
+        if (!leaderboard.isSupported() || loading || currentResult == null
+                || currentResult.status != LoadResult.Status.OK) {
+            return false;
+        }
+        if (selectedBoard == Board.FASTEST_VICTORY
+                && prefs.getVictoriesCount() <= 0
+                && currentResult.currentPlayerScore == null) {
+            return false;
+        }
+        if (currentResult.currentPlayerScore == null) {
+            return true;
+        }
+        return !hasCurrentPlayerInTopScores() && currentResult.topScores.size() < 25;
+    }
+
+    private void openNativePlayGames() {
+        pendingRefreshOnResume = true;
+        leaderboard.showLeaderboard(selectedBoard);
+    }
+
     private boolean handleTouchDown(int wx, int wy) {
         if (backButton.isTouchDown(wx, wy)) {
             playClick();
@@ -371,7 +482,19 @@ public class LeaderboardScreen implements Screen {
         }
         if (refreshButton.isTouchDown(wx, wy)) {
             playClick();
+            syncLocalBestScores(false);
             loadScores(true);
+            return true;
+        }
+        if (playGamesButton != null && playGamesButton.isTouchDown(wx, wy)) {
+            playClick();
+            openNativePlayGames();
+            return true;
+        }
+        if (shouldShowPublicProfilePrompt()
+                && (publicProfileCtaRect.contains(wx, wy) || standingStripRect.contains(wx, wy))) {
+            playClick();
+            openNativePlayGames();
             return true;
         }
         if (getTotalPages() > 1) {
@@ -439,6 +562,9 @@ public class LeaderboardScreen implements Screen {
     private void releaseAllButtons(int wx, int wy) {
         backButton.isTouchUp(wx, wy);
         refreshButton.isTouchUp(wx, wy);
+        if (playGamesButton != null) {
+            playGamesButton.isTouchUp(wx, wy);
+        }
         prevButton.isTouchUp(wx, wy);
         nextButton.isTouchUp(wx, wy);
         actionButton.isTouchUp(wx, wy);
@@ -566,11 +692,27 @@ public class LeaderboardScreen implements Screen {
             }
         }
 
-        // Pinned "Your Standing" strip
-        shapeRenderer.setColor(UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.58f);
-        UiText.fillRoundRect(shapeRenderer, marginL - 2f, STANDING_Y - 2f, usableW + 4f, STANDING_H + 4f, 12f);
-        shapeRenderer.setColor(0.075f, 0.115f, 0.205f, 0.94f);
-        UiText.fillRoundRect(shapeRenderer, marginL, STANDING_Y, usableW, STANDING_H, 10f);
+        // Pinned "Your Standing" strip (elevated to prominent Make Public banner when hidden/unranked)
+        boolean showPublicPrompt = shouldShowPublicProfilePrompt();
+        if (showPublicPrompt) {
+            float rimPulse = 0.82f + 0.18f * (float) Math.abs(Math.sin(runTime * 3.0f));
+            shapeRenderer.setColor(UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, rimPulse);
+            UiText.fillRoundRect(shapeRenderer, marginL - 2f, STANDING_Y - 2f, usableW + 4f, STANDING_H + 4f, 12f);
+            shapeRenderer.setColor(0.22f, 0.16f, 0.05f, 0.96f);
+            UiText.fillRoundRect(shapeRenderer, marginL, STANDING_Y, usableW, STANDING_H, 10f);
+            shapeRenderer.setColor(UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f);
+            shapeRenderer.rect(marginL, STANDING_Y + 6f, 6f, STANDING_H - 12f);
+            UiText.drawRoundedPill(shapeRenderer,
+                    publicProfileCtaRect.x, publicProfileCtaRect.y,
+                    publicProfileCtaRect.width, publicProfileCtaRect.height,
+                    UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f,
+                    1f, 0.96f, 0.72f, 1f);
+        } else {
+            shapeRenderer.setColor(UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.58f);
+            UiText.fillRoundRect(shapeRenderer, marginL - 2f, STANDING_Y - 2f, usableW + 4f, STANDING_H + 4f, 12f);
+            shapeRenderer.setColor(0.075f, 0.115f, 0.205f, 0.94f);
+            UiText.fillRoundRect(shapeRenderer, marginL, STANDING_Y, usableW, STANDING_H, 10f);
+        }
 
         shapeRenderer.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
@@ -664,6 +806,11 @@ public class LeaderboardScreen implements Screen {
         refreshButton.draw(batcher);
         UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("lb.refresh"), refreshButton, 0.48f);
 
+        if (playGamesButton != null) {
+            playGamesButton.draw(batcher);
+            UiText.drawButtonLabel(batcher, ui, glyphLayout, L10n.t("lb.play_games"), playGamesButton, 0.44f);
+        }
+
         int totalPages = getTotalPages();
         if (totalPages > 1) {
             if (page > 0) {
@@ -676,7 +823,7 @@ public class LeaderboardScreen implements Screen {
             }
             String pageStr = L10n.tf("lb.page_fmt", page + 1, totalPages);
             UiText.drawFitCentered(batcher, ui, glyphLayout, pageStr,
-                    marginL + usableW * 0.5f, NAV_BTN_Y - 22f, 120f, 0.34f,
+                    rightEdge - 150f, NAV_BTN_Y - 22f, 120f, 0.34f,
                     UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 0.85f, false);
         }
 
@@ -734,6 +881,8 @@ public class LeaderboardScreen implements Screen {
                     cx, CARD_Y + 132f, maxW, 0.62f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
             UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("lb.sign_in_msg"),
                     cx, CARD_Y + 194f, maxW, 0.52f, UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 0.95f, false);
+            UiText.drawFitCentered(batcher, ui, glyphLayout, L10n.t("lb.sign_in_public_tip"),
+                    cx, CARD_Y + 332f, maxW, 0.42f, UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 0.95f, false);
             return;
         }
         if (currentResult.status == LoadResult.Status.ERROR) {
@@ -751,8 +900,32 @@ public class LeaderboardScreen implements Screen {
     }
 
     private void drawStandingText(BitmapFont ui, float marginL, float usableW) {
-        float cx = marginL + usableW * 0.5f;
-        float maxW = usableW - 44f;
+        if (shouldShowPublicProfilePrompt()) {
+            float textX = marginL + 22f;
+            float textMaxW = publicProfileCtaRect.x - textX - 14f;
+            boolean hasLocalBest = (selectedBoard == Board.BEST_DISTANCE && prefs.getHighScore() > 0)
+                    || (selectedBoard == Board.FASTEST_VICTORY && prefs.getBestVictoryTimeMs() > 0L);
+            String title;
+            if (hasLocalBest) {
+                String bestStr = selectedBoard == Board.FASTEST_VICTORY
+                        ? formatVictoryTimeMs(prefs.getBestVictoryTimeMs())
+                        : formatDistanceKm(prefs.getHighScore());
+                title = L10n.tf("lb.public_title_best_fmt", bestStr);
+            } else {
+                title = L10n.t("lb.public_title_nobest");
+            }
+            UiText.drawFitLeft(batcher, ui, glyphLayout, title,
+                    textX, STANDING_Y + 13f, textMaxW, 0.48f,
+                    UiText.GOLD_R, UiText.GOLD_G, UiText.GOLD_B, 1f, false);
+            UiText.drawFitLeft(batcher, ui, glyphLayout, L10n.t("lb.public_hint"),
+                    textX, STANDING_Y + 42f, textMaxW, 0.40f,
+                    UiText.BODY_R, UiText.BODY_G, UiText.BODY_B, 1f, false);
+            UiText.drawFitInRect(batcher, ui, glyphLayout, L10n.t("lb.public_btn"),
+                    publicProfileCtaRect, 10f, 0.44f,
+                    UiText.BTN_INK_R, UiText.BTN_INK_G, UiText.BTN_INK_B, 1f, false);
+            return;
+        }
+
         String text;
         float r = UiText.GOLD_R, g = UiText.GOLD_G, b = UiText.GOLD_B;
         if (currentResult != null && currentResult.status == LoadResult.Status.OK
@@ -768,9 +941,13 @@ public class LeaderboardScreen implements Screen {
             g = UiText.BODY_G;
             b = UiText.BODY_B;
         } else {
-            String bestStr = selectedBoard == Board.FASTEST_VICTORY
-                    ? (prefs.getVictoriesCount() + "x")
-                    : formatDistanceKm(prefs.getHighScore());
+            String bestStr;
+            if (selectedBoard == Board.FASTEST_VICTORY) {
+                long bestMs = prefs.getBestVictoryTimeMs();
+                bestStr = bestMs > 0L ? formatVictoryTimeMs(bestMs) : (prefs.getVictoriesCount() + "x");
+            } else {
+                bestStr = formatDistanceKm(prefs.getHighScore());
+            }
             text = L10n.tf("lb.local_best_fmt", bestStr);
         }
         UiText.drawFitInRect(batcher, ui, glyphLayout, text,
@@ -805,6 +982,11 @@ public class LeaderboardScreen implements Screen {
 
     @Override
     public void resume() {
+        if (pendingRefreshOnResume) {
+            pendingRefreshOnResume = false;
+            syncLocalBestScores(true);
+            loadScores(true);
+        }
     }
 
     @Override

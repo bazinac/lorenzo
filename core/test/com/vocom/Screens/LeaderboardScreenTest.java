@@ -40,9 +40,11 @@ class LeaderboardScreenTest {
     }
 
     @Test
-    void sanitizePlayerNameKeepsCzechAndFallsBackWhenEmpty() {
+    void sanitizePlayerNameKeepsCzechNormalizesLatinAndFallsBackWhenEmpty() {
         assertEquals("Vojtěch Říha", LeaderboardScreen.sanitizePlayerName("Vojtěch  Říha", 1L));
-        assertEquals("SkyPig", LeaderboardScreen.sanitizePlayerName("SkyPig 🚀🐷 日本", 2L));
+        assertEquals("José Muller", LeaderboardScreen.sanitizePlayerName("José Müller", 2L));
+        assertEquals("Francois Muller", LeaderboardScreen.sanitizePlayerName("François Müller", 2L));
+        assertEquals("SkyPig", LeaderboardScreen.sanitizePlayerName("SkyPig 🚀🐷 日本", 3L));
 
         L10n.setCzech(false);
         assertEquals("Aeronaut #4", LeaderboardScreen.sanitizePlayerName("🚀✨", 4L));

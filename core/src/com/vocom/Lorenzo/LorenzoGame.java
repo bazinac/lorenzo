@@ -39,6 +39,9 @@ public class LorenzoGame extends Game {
         if (prefs.getHighScore() > 0) {
             leaderboardService.submitDistanceKm(prefs.getHighScore());
         }
+        if (prefs.getBestVictoryTimeMs() > 0L) {
+            leaderboardService.submitVictoryTimeMs(prefs.getBestVictoryTimeMs());
+        }
         if (previewVictory) {
             setScreen(new VictoryScreen(this, new RunStats(500, 9000, 10, 142, 7, 11, 78, 542f, true, 9000)));
         } else {

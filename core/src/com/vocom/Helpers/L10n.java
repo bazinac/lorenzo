@@ -121,9 +121,15 @@ public final class L10n {
         put("lb.not_configured", "Leaderboards are not available on this device.", "Žebříčky nejsou na tomto zařízení dostupné.");
         put("lb.retry", "RETRY", "ZKUSIT ZNOVU");
         put("lb.refresh", "REFRESH", "OBNOVIT");
+        put("lb.play_games", "PLAY GAMES", "HRY PLAY");
         put("lb.your_rank_fmt", "YOUR RANK: #%d  •  %s", "TVOJE POZICE: #%d  •  %s");
         put("lb.local_best_fmt", "LOCAL BEST: %s  •  Not ranked on this board yet", "TVŮJ REKORD: %s  •  V tomto žebříčku zatím nejsi");
         put("lb.local_no_victory", "Reach Japan (9 000 km) to post a victory time", "Doleť do Japonska (9 000 km) a zapiš čas vítězství");
+        put("lb.public_title_best_fmt", "Best: %s  •  Score hidden? Your profile may be private", "Rekord: %s  •  Nejsi vidět? Profil může být soukromý");
+        put("lb.public_title_nobest", "Not visible on public board? Your profile may be private", "Nejsi v žebříčku? Tvůj profil může být soukromý");
+        put("lb.public_hint", "Open Play Games and set your profile to Public (Everyone) to rank here.", "Otevři Hry Play a nastav profil jako Veřejný (Všichni), ať se zobrazíš.");
+        put("lb.public_btn", "MAKE PUBLIC >", "ZVEŘEJNIT PROFIL >");
+        put("lb.sign_in_public_tip", "Tip: Set your Play Games profile to Public so other pilots can see your score.", "Tip: Nastav profil v Hrách Play jako Veřejný, ať tě ostatní piloti vidí.");
         put("lb.page_fmt", "%d / %d", "%d / %d");
 
         // Credits

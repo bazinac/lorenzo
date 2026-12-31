@@ -18,6 +18,7 @@ public class GamePrefs {
     private static final String KEY_FURTHEST_COUNTRY = "furthestCountry";
     private static final String KEY_FURTHEST_FLOOR = "furthestFloor";
     private static final String KEY_VICTORIES = "victoriesCount";
+    private static final String KEY_BEST_VICTORY_TIME_MS = "bestVictoryTimeMs";
     private static final String KEY_DISCOVERED_FOODS = "discoveredFoods";
     private static final String KEY_PRACTICE_BEST_PREFIX = "practiceBest_";
     private static final String KEY_LANGUAGE = "language";
@@ -160,6 +161,24 @@ public class GamePrefs {
         prefs.putInteger(KEY_VICTORIES, getVictoriesCount() + 1);
         dirty = false;
         prefs.flush();
+    }
+
+    public long getBestVictoryTimeMs() {
+        return prefs.getLong(KEY_BEST_VICTORY_TIME_MS, 0L);
+    }
+
+    public boolean recordVictoryTimeMs(long durationMs) {
+        if (durationMs <= 0L) {
+            return false;
+        }
+        long current = getBestVictoryTimeMs();
+        if (current <= 0L || durationMs < current) {
+            prefs.putLong(KEY_BEST_VICTORY_TIME_MS, durationMs);
+            dirty = false;
+            prefs.flush();
+            return true;
+        }
+        return false;
     }
 
     public void markFoodDiscovered(Food.Kind kind) {

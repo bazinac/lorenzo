@@ -96,7 +96,7 @@ public class GameRenderer {
     private TextureRegion lr, cloudLeft, cloudMid, cloudRight, lardE, lardF;
     private TextureRegion buttonDown, buttonUp, buttonSmallDown, buttonSmallUp;
 
-    private Button againButton, exitButton, pauseButton, resumeButton, restartButton;
+    private Button againButton, exitButton, leaderboardButton, gameOverExitButton, pauseButton, resumeButton, restartButton;
     private final TextureRegion lardFill = new TextureRegion();
     private final Color transitionColor = new Color();
     private final Color skyColor = new Color();
@@ -191,8 +191,16 @@ public class GameRenderer {
 
         resumeButton = new Button(btnX, 200f, btnW, btnH, buttonUp, buttonDown);
         restartButton = new Button(btnX, 200f + btnH + 22f, btnW, btnH, buttonUp, buttonDown);
-        againButton = new Button(btnX, 405f, btnW, btnH, buttonUp, buttonDown);
         exitButton = new Button(btnX, 405f + btnH + 22f, btnW, btnH, buttonUp, buttonDown);
+        if (myWorld.isLeaderboardSupported()) {
+            againButton = new Button(btnX, 408f, btnW, btnH, buttonUp, buttonDown);
+            leaderboardButton = new Button(btnX, 408f + btnH + 18f, btnW, btnH, buttonUp, buttonDown);
+            gameOverExitButton = new Button(btnX, 408f + 2f * (btnH + 18f), btnW, btnH, buttonUp, buttonDown);
+        } else {
+            againButton = new Button(btnX, 405f, btnW, btnH, buttonUp, buttonDown);
+            leaderboardButton = null;
+            gameOverExitButton = new Button(btnX, 405f + btnH + 22f, btnW, btnH, buttonUp, buttonDown);
+        }
 
         float jw = lardE.getRegionWidth() * HS;
         float jh = lardE.getRegionHeight() * HS;
@@ -966,9 +974,15 @@ public class GameRenderer {
                 1f, 0.92f, 0.58f, 1f, true);
 
         againButton.draw(batcher);
-        exitButton.draw(batcher);
+        if (myWorld.isLeaderboardSupported() && leaderboardButton != null) {
+            leaderboardButton.draw(batcher);
+        }
+        gameOverExitButton.draw(batcher);
         drawLabelCentered(assets.fontUi, L10n.t("hud.try_again"), againButton);
-        drawLabelCentered(assets.fontUi, L10n.t("hud.exit"), exitButton);
+        if (myWorld.isLeaderboardSupported() && leaderboardButton != null) {
+            drawLabelCentered(assets.fontUi, L10n.t("lb.title"), leaderboardButton);
+        }
+        drawLabelCentered(assets.fontUi, L10n.t("hud.exit"), gameOverExitButton);
         batcher.end();
     }
 
@@ -1733,6 +1747,14 @@ public class GameRenderer {
 
     public Button getExitButton() {
         return exitButton;
+    }
+
+    public Button getLeaderboardButton() {
+        return leaderboardButton;
+    }
+
+    public Button getGameOverExitButton() {
+        return gameOverExitButton;
     }
 
     public Button getPauseButton() {

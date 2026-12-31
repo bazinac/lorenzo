@@ -718,6 +718,62 @@ class GameWorldTest {
         assertEquals(1, lb.victoryTimeCalls);
     }
 
+    @Test
+    void bestVictoryTimePersistsFastestRunAndIgnoresSlowerOrInvalidValues() {
+        GamePrefs victoryPrefs = new GamePrefs(new InMemoryPreferences());
+        assertEquals(0L, victoryPrefs.getBestVictoryTimeMs());
+        assertFalse(victoryPrefs.recordVictoryTimeMs(0L));
+        assertFalse(victoryPrefs.recordVictoryTimeMs(-500L));
+        assertTrue(victoryPrefs.recordVictoryTimeMs(125000L));
+        assertEquals(125000L, victoryPrefs.getBestVictoryTimeMs());
+        assertFalse(victoryPrefs.recordVictoryTimeMs(130000L));
+        assertEquals(125000L, victoryPrefs.getBestVictoryTimeMs());
+        assertTrue(victoryPrefs.recordVictoryTimeMs(98000L));
+        assertEquals(98000L, victoryPrefs.getBestVictoryTimeMs());
+
+        RecordingLeaderboardService lb = new RecordingLeaderboardService();
+        GamePrefs runPrefs = new GamePrefs(new InMemoryPreferences());
+        GameWorld ironmanWin = new GameWorld(
+                960, 720,
+                JourneyConfig.createDefault(),
+                new Random(23L),
+                audio,
+                runPrefs,
+                () -> {},
+                stats -> {},
+                0,
+                lb
+        );
+        ironmanWin.start();
+        ironmanWin.update(0.25f);
+        ironmanWin.addFloorsForTest(500);
+        assertTrue(ironmanWin.isVictory());
+        assertTrue(runPrefs.getBestVictoryTimeMs() > 0L);
+        assertEquals(lb.lastVictoryTimeMs, runPrefs.getBestVictoryTimeMs());
+    }
+
+    @Test
+    void openLeaderboardsStopsMusicAndInvokesCallback() {
+        final boolean[] opened = { false };
+        RecordingLeaderboardService lb = new RecordingLeaderboardService();
+        GameWorld lbWorld = new GameWorld(
+                960, 720,
+                JourneyConfig.createDefault(),
+                new Random(29L),
+                audio,
+                new GamePrefs(new InMemoryPreferences()),
+                () -> {},
+                stats -> {},
+                0,
+                lb,
+                () -> opened[0] = true
+        );
+        assertTrue(lbWorld.isLeaderboardSupported());
+        lbWorld.openLeaderboards();
+        assertTrue(opened[0]);
+        assertTrue(audio.allMusicStopped);
+    }
+
     private static class RecordingLeaderboardService implements LeaderboardService {
         int distanceCalls = 0;
         int lastDistanceKm = 0;

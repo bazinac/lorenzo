@@ -144,4 +144,8 @@ public interface LeaderboardService {
 
     void showLeaderboards();
 
+    default void showLeaderboard(Board board) {
+        showLeaderboards();
+    }
+
 }

@@ -121,7 +121,10 @@ public class InputHandler implements InputProcessor {
                 if (!myWorld.isGameOverButtonLocked()) {
                     if (isButtonDown(rend.getAgainButton(), worldX, worldY)) {
                         myWorld.restart();
-                    } else if (isButtonDown(rend.getExitButton(), worldX, worldY)) {
+                    } else if (myWorld.isLeaderboardSupported()
+                            && isButtonDown(rend.getLeaderboardButton(), worldX, worldY)) {
+                        myWorld.openLeaderboards();
+                    } else if (isButtonDown(rend.getGameOverExitButton(), worldX, worldY)) {
                         myWorld.returnToMenu();
                     }
                 }
@@ -171,7 +174,8 @@ public class InputHandler implements InputProcessor {
         } else if (myWorld != null) {
             if (myWorld.isHighScore() || myWorld.isGameOver()) {
                 releaseButton(rend.getAgainButton(), worldX, worldY);
-                releaseButton(rend.getExitButton(), worldX, worldY);
+                releaseButton(rend.getLeaderboardButton(), worldX, worldY);
+                releaseButton(rend.getGameOverExitButton(), worldX, worldY);
             }
             if (myWorld.isPaused()) {
                 releaseButton(rend.getResumeButton(), worldX, worldY);
